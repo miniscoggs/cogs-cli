@@ -38,7 +38,7 @@ Each downloads the newest release, checks its SHA-256 and puts `cogs` in `.cogs/
 
 - `--target` is `windows`, `macos` or `web`, by default the computer you are on, and `web` on Linux. The game's `engine.toml` must have a table for it. `--profile` is `debug`, the default, `diagnostic` or `release`.
 - `cogs run --watch`, on Windows and macOS, updates the running game when you save a change to its source.
-- `cogs run` serves a game built for web on 127.0.0.1, to this computer only, and opens it in your browser; `--no-open` only prints the address and Ctrl+C stops it. The port is 8640 when that is free, since a browser keeps a game's saves by address, or the one `--port` names.
+- `cogs run` serves a game built for web on 127.0.0.1, to this computer only, and opens it in your browser; `--no-open` only prints the address and Ctrl+C stops it. The port is 8640 when that is free, since a browser keeps a game's saves by address, or the one `--port` names. `--port` and `--no-open` are refused for any other target.
 - Every command takes `--verbose`, `--quiet`, and `--engine-dir` to use an engine you have checked out. `cogs` writes nothing there itself, but a build runs `npm ci` in it when its packages are missing or out of date.
 - The exit code is 0 when it worked, 1 when it failed and 2 for wrong usage.
 
@@ -47,6 +47,8 @@ Each downloads the newest release, checks its SHA-256 and puts `cogs` in `.cogs/
 Everything `cogs` downloads is in `.cogs` in your home folder, or in the folder `COGS_HOME` names: the engine versions in `engines`, the tools in `tools`, the libraries the engine is built with in `deps`, and `cogs` itself in `bin`. The tools take about 0.7 GB, and Emscripten, which building for web needs, 1.6 GB more.
 
 `cogs cache clean` removes one engine version with `--engine`, every tool with `--tools`, the libraries with `--deps`, or all of these with `--all`. Whatever a game still needs is downloaded again by its next build. Do not clean while a game is being built.
+
+If `cogs` is killed outright while it is fetching, not stopped with Ctrl+C, the installer it had started, npm's or Emscripten's, can go on for a while. Wait for that to end before running `cogs` again.
 
 ## Environment variables
 

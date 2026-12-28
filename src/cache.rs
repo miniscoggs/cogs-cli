@@ -219,9 +219,11 @@ impl Entry {
         Ok(())
     }
 
-    /// Renames the unfinished folder into place. Gives `false` when a ready one turned up there
-    /// meanwhile; that one stays and the unfinished one goes.
+    /// Renames the unfinished folder into place, not marked ready whatever was unpacked. Gives
+    /// `false` when a ready one turned up there meanwhile; that one stays and the unfinished one
+    /// goes.
     pub fn put_in_place(&self) -> Result<bool> {
+        remove_file(&self.unfinished.join(READY_MARK))?; // an archive may hold one
         match fs::rename(&self.unfinished, &self.folder) {
             Ok(()) => Ok(true),
             Err(_) if self.is_ready() => {

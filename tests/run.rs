@@ -119,7 +119,7 @@ mod on_web {
         assert!(host.starts_with("127.0.0.1:"), "{address}");
         assert_eq!(page, "my_game.html?args=--frames%209");
         let mut connection = TcpStream::connect(host).unwrap();
-        write!(connection, "GET /{page} HTTP/1.1\r\n\r\n").unwrap();
+        write!(connection, "GET /{page} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
         let mut answer = String::new();
         connection.read_to_string(&mut answer).unwrap();
         assert!(answer.ends_with("\r\n\r\nthe page"), "{answer}");

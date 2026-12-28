@@ -107,7 +107,8 @@ impl Build {
         let definitions = self.definitions()?;
         let record_file = folder.join(RECORD_FILE);
         let record = self.record(&definitions)?;
-        let is_same = fs::read_to_string(&record_file).is_ok_and(|last| last == record);
+        let last_record = fs::read_to_string(&record_file).ok();
+        let is_same = last_record.as_ref() == Some(&record);
 
         let mut command = self.command(Program::Cmake)?;
         command.args(["--preset", &self.preset]).args(&definitions);
@@ -119,10 +120,18 @@ impl Build {
         } else if !is_same {
             // the old settings would hide the new engine's own, and CMake refuses a moved folder
             command.arg("--fresh");
-            output.note(
+            output.note(if last_record.is_some() {
                 "the engine, its tools or the game's folder have changed, so the game is built \
-                 afresh",
-            );
+                 afresh"
+            } else {
+                "this build folder was not left fully configured by cogs, so the game is built \
+                 afresh"
+            });
+        }
+        if !is_same && last_record.is_some() {
+            // a try that fails leaves its settings behind, so the old record is no longer true
+            fs::remove_file(&record_file)
+                .map_err(|cause| Error::io(&record_file, "cannot be removed", &cause))?;
         }
         process::run_in_view(&mut command, "configure the game", output)?;
         if !is_same {

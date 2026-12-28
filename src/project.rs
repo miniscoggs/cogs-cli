@@ -18,8 +18,6 @@ pub struct Project {
     pub folder: PathBuf,
     /// `[game] name`, which the build's files are named after.
     pub name: String,
-    /// `[game] title`, for people to read.
-    pub title: String,
     pub engine_version: Version,
     /// The targets that have a table.
     pub targets: Vec<Target>,
@@ -62,7 +60,6 @@ impl Project {
         Ok(Project {
             folder: folder.to_path_buf(),
             name: read_text(&file, &document, "game", "name")?,
-            title: read_text(&file, &document, "game", "title")?,
             engine_version,
             targets: read_targets(&file, &document)?,
         })
@@ -160,14 +157,16 @@ debug = "flag"
     fn reads_what_a_command_needs() {
         let project = parse(GAME).unwrap();
         assert_eq!(project.name, "cog_catcher");
-        assert_eq!(project.title, "Cog Catcher");
         assert_eq!(project.engine_version.to_string(), "0.0.1");
         assert_eq!(project.targets, [Target::Windows, Target::Web]);
     }
 
     #[test]
     fn leaves_what_it_does_not_know_to_the_engine() {
-        let text = GAME.replace("modules", "wheels") + "[targets.toaster]\n[music]\n";
+        let text = GAME
+            .replace("modules", "wheels")
+            .replace("title", "subtitle")
+            + "[targets.toaster]\n[music]\n";
         assert_eq!(
             parse(&text).unwrap().targets,
             [Target::Windows, Target::Web]

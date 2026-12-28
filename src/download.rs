@@ -37,9 +37,11 @@ pub enum Expected<'a> {
 
 /// Why one try did not work.
 #[derive(Debug)]
-struct Failure {
+pub struct Failure {
     kind: FailureKind,
-    reason: String,
+    pub reason: String,
+    /// What the server answered, if it is the server that refused.
+    pub status: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +59,7 @@ impl Failure {
         Failure {
             kind,
             reason: reason.into(),
+            status: None,
         }
     }
 }
@@ -85,8 +88,8 @@ pub fn download(
 }
 
 /// Gives the text at `url`, an address like those `download` takes, trying three times when the
-/// problem may pass. Fails with the reason.
-pub fn read_text(url: &str, output: Output) -> std::result::Result<String, String> {
+/// problem may pass.
+pub fn read_text(url: &str, output: Output) -> std::result::Result<String, Failure> {
     try_three_times(url, output, &|| {
         let mut text = String::new();
         let (_, contents) = open(url)?;
@@ -96,7 +99,6 @@ pub fn read_text(url: &str, output: Output) -> std::result::Result<String, Strin
             .map_err(|cause| Failure::new(FailureKind::Passing, cause.to_string()))?;
         Ok(text)
     })
-    .map_err(|failure| failure.reason)
 }
 
 /// Says whether something answers at `url`, without downloading it. Fails with the reason.
@@ -305,10 +307,11 @@ fn describe(error: &ureq::Error) -> Failure {
     }
     match error {
         ureq::Error::StatusCode(404) => Failure::new(Lasting, "there is nothing at this address"),
-        ureq::Error::StatusCode(status) => Failure::new(
-            kind_of_status(*status),
-            format!("the server answered {status}"),
-        ),
+        ureq::Error::StatusCode(status) => Failure {
+            kind: kind_of_status(*status),
+            reason: format!("the server answered {status}"),
+            status: Some(*status),
+        },
         ureq::Error::ConnectProxyFailed(reason) => Failure::new(
             kind_of_proxy_refusal(reason),
             format!("the proxy refused: {reason}"),
@@ -382,6 +385,14 @@ mod tests {
         ] {
             assert_eq!(describe(&error).kind, kind, "{error}");
         }
+    }
+
+    #[test]
+    fn only_the_servers_own_refusal_has_a_status() {
+        let refusal = "proxy server responded 403/403".to_string();
+        let by_proxy = describe(&ureq::Error::ConnectProxyFailed(refusal));
+        assert_eq!(by_proxy.status, None);
+        assert_eq!(describe(&ureq::Error::StatusCode(403)).status, Some(403));
     }
 
     #[test]

@@ -37,15 +37,15 @@ const NPM: &str = "@echo off\r\n\
     if exist broken (echo no such package 1>&2 & exit /b 3)\r\n";
 
 /// Stands in for CMake and CTest: writes down how it was run, makes a build folder as CMake does,
-/// and fails where there is a file called `broken`.
+/// and then fails where there is a file called `broken`.
 const BUILDER: &str = "#!/bin/sh\n\
     name=$(basename \"$0\")\n\
     echo \"fake $name\"\n\
     if [ $# = 0 ]; then exit; fi\n\
     echo \"$name $*\" >> ran.txt\n\
     env > environment.txt\n\
-    if [ -e broken ]; then echo 'it is broken' >&2; exit 7; fi\n\
-    if [ \"$1\" = --preset ]; then mkdir -p \"build/$2\"; touch \"build/$2/CMakeCache.txt\"; fi\n";
+    if [ \"$1\" = --preset ]; then mkdir -p \"build/$2\"; touch \"build/$2/CMakeCache.txt\"; fi\n\
+    if [ -e broken ]; then echo 'it is broken' >&2; exit 7; fi\n";
 
 /// Runs a "Python" file, which is a shell script here.
 const PYTHON: &str = "#!/bin/sh\n\

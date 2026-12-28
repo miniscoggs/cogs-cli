@@ -167,6 +167,39 @@ mod with_a_fake_cmake {
     }
 
     #[test]
+    fn a_first_configure_that_failed_is_not_taken_for_a_change() {
+        let setup = Setup::new("build_first_fails");
+        let broken = setup.folder.join("game/broken");
+        fs::write(&broken, "").unwrap();
+        assert_eq!(setup.cogs(&BUILD).status.code(), Some(1));
+        fs::remove_file(broken).unwrap();
+        take_runs(&setup);
+
+        let said = setup.succeed(&BUILD);
+        assert!(said.contains("was not left fully configured"), "{said}");
+        assert!(!said.contains("have changed"), "{said}");
+        assert!(take_runs(&setup)[0].ends_with(" --fresh"));
+    }
+
+    #[test]
+    fn going_back_after_a_failed_change_starts_afresh() {
+        let setup = Setup::new("build_goes_back");
+        setup.succeed(&BUILD);
+        let old_place = setup.folder.join("game");
+        let new_place = setup.folder.join("moved");
+        fs::write(old_place.join("broken"), "").unwrap();
+        fs::rename(&old_place, &new_place).unwrap();
+        let output = setup.command(&BUILD).current_dir(&new_place).output();
+        assert_eq!(output.unwrap().status.code(), Some(1));
+
+        fs::rename(&new_place, &old_place).unwrap();
+        fs::remove_file(old_place.join("broken")).unwrap();
+        take_runs(&setup);
+        setup.succeed(&BUILD);
+        assert!(take_runs(&setup)[0].ends_with(" --fresh"));
+    }
+
+    #[test]
     fn a_failure_gives_1_and_names_the_command() {
         let setup = Setup::new("build_fails");
         fs::write(setup.folder.join("game/broken"), "").unwrap();

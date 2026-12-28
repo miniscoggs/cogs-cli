@@ -39,6 +39,17 @@ pub fn check(options: &RunOptions, target: Target) -> Result<()> {
     }
     if target == Target::Web {
         page_query(&options.game_arguments)?;
+    } else {
+        for (option, is_given) in [
+            ("--port", options.port.is_some()),
+            ("--no-open", options.no_open),
+        ] {
+            if is_given {
+                return Err(Error::Usage(format!(
+                    "{option} is only for web, not {target}"
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -218,6 +229,7 @@ fn browser_command(address: &str) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command_line::BuildOptions;
     use crate::contract::Contract;
     use crate::version::Version;
 
@@ -232,6 +244,33 @@ mod tests {
             fs::write(file, "").unwrap();
         }
         folder
+    }
+
+    #[test]
+    fn what_is_about_the_page_is_refused_for_a_native_game() {
+        let options = |port, no_open| RunOptions {
+            build: BuildOptions {
+                target: None,
+                profile: Profile::Debug,
+            },
+            watch: false,
+            port,
+            no_open,
+            game_arguments: Vec::new(),
+        };
+        for target in [Target::Windows, Target::Macos] {
+            check(&options(None, false), target).unwrap();
+            for (options, name) in [
+                (options(Some(8080), false), "--port"),
+                (options(None, true), "--no-open"),
+            ] {
+                let error = check(&options, target).unwrap_err();
+                assert_eq!(error.exit_code(), 2);
+                let message = format!("{name} is only for web, not {target}");
+                assert_eq!(error.to_string(), message);
+            }
+        }
+        check(&options(Some(8080), true), Target::Web).unwrap();
     }
 
     #[test]

@@ -50,7 +50,8 @@ impl WebServer {
             // a browser that has gone before it is answered is not a problem
             if let Ok((connection, _)) = self.listener.accept() {
                 let folder = self.folder.clone();
-                thread::spawn(move || answer(&connection, &folder));
+                let port = self.port;
+                thread::spawn(move || answer(&connection, &folder, port));
             }
         }
     }
@@ -61,14 +62,24 @@ fn listen(port: u16) -> io::Result<TcpListener> {
 }
 
 /// Answers the one request that comes over `connection`.
-fn answer(mut connection: &TcpStream, folder: &Path) -> io::Result<()> {
+fn answer(mut connection: &TcpStream, folder: &Path, port: u16) -> io::Result<()> {
     connection.set_read_timeout(Some(SILENCE_TIMEOUT))?;
     let mut lines = BufReader::new(connection.take(LONGEST_REQUEST)).lines();
     let request = lines.next().unwrap_or(Ok(String::new()))?;
+    let mut host = String::new();
     for line in lines {
-        if line?.is_empty() {
+        let line = line?;
+        if line.is_empty() {
             break; // the end of the headers
         }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("host")
+        {
+            host = value.trim().to_string();
+        }
+    }
+    if !is_own_host(&host, port) {
+        return write_head(connection, "403 Forbidden", "text/plain", 0);
     }
 
     let mut words = request.split(' ');
@@ -86,6 +97,17 @@ fn answer(mut connection: &TcpStream, folder: &Path) -> io::Result<()> {
         io::copy(&mut contents, &mut connection)?;
     }
     Ok(())
+}
+
+/// Whether `host`, which a browser takes from the page's address, is this server. A web site can
+/// make its own name lead to 127.0.0.1, and its pages could then read what is served here.
+fn is_own_host(host: &str, port: u16) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, given)) if given == port.to_string() => name,
+        None if port == 80 => host, // which browsers leave out
+        _ => return false,
+    };
+    name == "127.0.0.1" || name.eq_ignore_ascii_case("localhost")
 }
 
 fn write_head(
@@ -179,8 +201,12 @@ mod tests {
     }
 
     fn ask(port: u16, request: &str) -> String {
+        ask_with(port, request, &format!("Host: 127.0.0.1:{port}\r\n"))
+    }
+
+    fn ask_with(port: u16, request: &str, headers: &str) -> String {
         let mut connection = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        write!(connection, "{request} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        write!(connection, "{request} HTTP/1.1\r\n{headers}\r\n").unwrap();
         let mut answer = String::new();
         connection.read_to_string(&mut answer).unwrap();
         answer
@@ -216,6 +242,33 @@ mod tests {
         assert!(answer.contains("Content-Length: 15\r\n"), "{answer}");
         assert!(answer.ends_with("\r\n\r\n"), "{answer}");
         assert!(ask(port, "POST /game.js").starts_with("HTTP/1.1 405 "));
+    }
+
+    #[test]
+    fn only_a_page_at_the_servers_own_address_is_answered() {
+        let port = start("hosts");
+        let status = |headers: &str| {
+            let answer = ask_with(port, "GET /game.html", headers);
+            answer.split(' ').nth(1).unwrap().to_string()
+        };
+        for host in ["127.0.0.1", "localhost", "LocalHost"] {
+            assert_eq!(
+                status(&format!("Accept: */*\r\nhost: {host}:{port}\r\n")),
+                "200"
+            );
+        }
+        for host in [
+            format!("evil.example:{port}"),
+            format!("127.0.0.1.evil.example:{port}"),
+            format!("localhost:{}", port.wrapping_add(1)),
+            "127.0.0.1".to_string(),
+            String::new(),
+        ] {
+            assert_eq!(status(&format!("Host: {host}\r\n")), "403", "{host}");
+        }
+        assert_eq!(status(""), "403");
+        assert!(is_own_host("localhost", 80));
+        assert!(!is_own_host("evil.example", 80));
     }
 
     #[test]

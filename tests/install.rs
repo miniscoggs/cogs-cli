@@ -343,6 +343,28 @@ fn an_entry_that_cannot_be_finished_does_not_stay() {
 }
 
 #[test]
+fn an_archive_cannot_mark_itself_ready() {
+    let mut items = good_items();
+    items.push(Item::File("tool-1.0/.cogs-ready", "theirs"));
+    for (name, archive) in [("tool.tar.gz", tar_gz(&items)), ("tool.zip", zip(&items))] {
+        let cache = Cache::new(empty_folder(&format!("ready_mark_{name}")));
+        let server = Server::start(move |_| ok(&archive));
+        let source = Source {
+            url: &server.url(name),
+            expected: Expected::Unknown,
+            strip: 1,
+        };
+        install(&tool(&cache), &source, Output::Quiet, &|folder| {
+            assert!(folder.join("bin/tool").exists());
+            assert!(!tool(&cache).is_ready());
+            Ok(())
+        })
+        .unwrap();
+        assert_good(&tool(&cache));
+    }
+}
+
+#[test]
 fn only_a_missing_entry_needs_the_network() {
     let cache = Cache::new(empty_folder("offline"));
     // nothing listens on port 1, and nothing may ask it again once the entry is ready

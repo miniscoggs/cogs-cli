@@ -15,6 +15,7 @@ use crate::version::Version;
 const ENGINE_URL_VARIABLE: &str = "COGS_ENGINE_RELEASES_URL";
 const ENGINE_URL: &str =
     "https://api.github.com/repos/miniscoggs/cogs-engine/releases?per_page=100";
+const GITHUB_API: &str = "https://api.github.com/";
 
 /// Holds the address of the releases of `cogs`, which `install.sh` and `install.ps1` read too.
 /// Under it are `latest/download/SHA256SUMS` and `download/v<version>/<archive>`.
@@ -42,7 +43,8 @@ struct Release {
 /// The newest version of the engine.
 pub fn newest_engine(output: Output) -> Result<Version> {
     let url = address(ENGINE_URL_VARIABLE, ENGINE_URL);
-    let list = download::read_text(&url, output);
+    let list = download::read_text(&url, output)
+        .map_err(|failure| explain(&url, failure.status, failure.reason));
     list.and_then(|text| newest(&text)).map_err(|reason| {
         Error::Failed(format!(
             "cannot find out which engine version is the newest. {url}: {reason}. To choose one \
@@ -51,12 +53,24 @@ pub fn newest_engine(output: Output) -> Result<Version> {
     })
 }
 
+/// Adds to `reason` what a refusal by GitHub most likely means.
+fn explain(url: &str, status: Option<u16>, reason: String) -> String {
+    if url.starts_with(GITHUB_API) && matches!(status, Some(403 | 429)) {
+        format!(
+            "{reason}, probably because GitHub answers only so many requests an hour from one \
+             internet address, which `--engine X.Y.Z` avoids"
+        )
+    } else {
+        reason
+    }
+}
+
 /// The newest `cogs` for `host`.
 pub fn newest_cogs(host: Host, output: Output) -> Result<CogsArchive> {
     let base = address(COGS_URL_VARIABLE, COGS_URL);
     let base = base.trim_end_matches('/');
     let url = format!("{base}/latest/download/SHA256SUMS");
-    let sums = download::read_text(&url, output);
+    let sums = download::read_text(&url, output).map_err(|failure| failure.reason);
     sums.and_then(|sums| find_archive(&sums, host, base))
         .map_err(|reason| {
             Error::Failed(format!(
@@ -121,6 +135,20 @@ mod tests {
             {"tag_name": "v0.12.0", "draft": true}
         ]"#;
         assert_eq!(newest(list).unwrap().to_string(), "0.10.0");
+    }
+
+    #[test]
+    fn only_a_refusal_by_github_is_put_down_to_its_limit() {
+        let explained = |url, status| explain(url, status, "refused".to_string());
+        for status in [403, 429] {
+            let reason = explained(ENGINE_URL, Some(status));
+            assert!(reason.starts_with("refused, probably because GitHub "));
+            let elsewhere = explained("https://example.com/releases", Some(status));
+            assert_eq!(elsewhere, "refused");
+        }
+        for status in [None, Some(404), Some(500)] {
+            assert_eq!(explained(ENGINE_URL, status), "refused");
+        }
     }
 
     #[test]
