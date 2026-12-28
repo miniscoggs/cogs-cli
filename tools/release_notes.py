@@ -11,7 +11,7 @@ import argparse
 import re
 import sys
 
-from build_release import REPO_ROOT, ReleaseError, package_version
+from release_common import REPO_ROOT, ReleaseError, package_version
 
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 

@@ -80,7 +80,8 @@ Besides Rust and a C compiler it takes Python 3.11 or newer. Then:
 
 ```
 cargo run -- --help         run it
-python tools/verify.py      check formatting, lint and test; must pass before every commit
+python tools/verify.py      check formatting, lint, test and collect the licence notices; must pass
+                                before every commit
 python tools/verify.py --e2e    also lint the workflows, and make, build, test and play a game with an
                                 engine's real tools, several minutes
 ```
@@ -89,7 +90,7 @@ python tools/verify.py --e2e    also lint the workflows, and make, build, test a
 
 ### Releasing
 
-`.github/workflows/release.yml` makes a release when a tag `v<version>` is pushed. The version must be the one in `Cargo.toml` and that of the newest section of `CHANGELOG.md`, which becomes the release's notes; `python tools/release_notes.py` checks both and prints them. Started by hand, the workflow builds everything and publishes nothing. `python tools/build_release.py` builds and packs the program for the system you are on; on Linux it is a static one, which takes the package `musl-tools`.
+`.github/workflows/release.yml` makes a release when a tag `v<version>` is pushed. The version must be the one in `Cargo.toml` and that of the newest section of `CHANGELOG.md`, which becomes the release's notes; `python tools/release_notes.py` checks both and prints them. Started by hand, the workflow builds everything and publishes nothing. `python tools/build_release.py` builds and packs the program for the system you are on; on Linux it is a static one, which takes the package `musl-tools`. It fails when something linked into the program has no licence text.
 
 ## Dependencies
 
@@ -110,4 +111,4 @@ File locks, the home folder and everything else come from Rust's standard librar
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The program also holds code by others: the crates above and those they need, Rust's standard library and, on Linux, musl. Each release's archive has their licences in `LICENSES.txt` and `LICENSES-rust-library.html`, which `python tools/licenses.py` makes.

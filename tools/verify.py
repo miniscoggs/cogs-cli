@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check formatting, lint and run the tests.
+"""Check formatting, lint, run the tests and collect the licence notices of a release.
 
     python tools/verify.py             what must pass before every commit
     python tools/verify.py --e2e       also lint the workflows, on Linux, and the slow end-to-end run,
@@ -29,6 +29,7 @@ STEPS = (
     ("cargo", "fmt", "--check"),
     ("cargo", "clippy", "--locked", "--all-targets", "--", "--deny", "warnings"),
     ("cargo", "test", "--locked"),
+    (sys.executable, "tools/licenses.py"),
 )
 LINT_WORKFLOWS = (sys.executable, "tools/lint_workflows.py")
 END_TO_END = ("cargo", "test", "--locked", "--test", "end_to_end", "--", "--ignored", "--nocapture")
@@ -41,7 +42,8 @@ BROKEN_EMSCRIPTEN = {
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
+    parser = argparse.ArgumentParser(description="Check formatting, lint, run the tests and "
+                                                 "collect the licence notices of a release.")
     parser.add_argument("--e2e", action="store_true",
                         help="also the slow end-to-end run, which builds a game with real tools")
     parser.add_argument("--e2e-only", action="store_true", help="only the end-to-end run")

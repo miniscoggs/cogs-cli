@@ -13,32 +13,12 @@ import platform
 import shutil
 import subprocess
 import sys
-import tomllib
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-TARGET_DIR = REPO_ROOT / "target"
+from licenses import write_licenses
+from release_common import (HOSTS, REPO_ROOT, TARGET_DIR, ReleaseError, output_of,
+                            package_version)
+
 ARCHIVES = TARGET_DIR / "release-archives"
-MACOS_MINIMUM = "12.0"  # the engine's own
-
-# the host's name in the archive, the Rust targets it is made of, and more environment
-HOSTS = {
-    "Linux": ("linux-x64", ["x86_64-unknown-linux-musl"], {}),
-    "Darwin": ("macos-universal", ["aarch64-apple-darwin", "x86_64-apple-darwin"],
-               {"MACOSX_DEPLOYMENT_TARGET": MACOS_MINIMUM}),
-    # or it would need Visual Studio's runtime, which not every computer has
-    "Windows": ("windows-x64", ["x86_64-pc-windows-msvc"],
-                {"RUSTFLAGS": "-C target-feature=+crt-static"}),
-}
-
-
-class ReleaseError(Exception):
-    pass
-
-
-def package_version():
-    with open(REPO_ROOT / "Cargo.toml", "rb") as file:
-        return tomllib.load(file)["package"]["version"]
 
 
 def run(*command, **more_environment):
@@ -46,10 +26,6 @@ def run(*command, **more_environment):
     finished = subprocess.run(command, cwd=REPO_ROOT, env={**os.environ, **more_environment})
     if finished.returncode != 0:
         raise ReleaseError(f"{command[0]} failed")
-
-
-def output_of(*command):
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
 
 def build(targets, environment, program_name):
@@ -76,7 +52,7 @@ def check(program, version, host):
         raise ReleaseError(f"{program} says it is {said}")
 
 
-def pack(program, name):
+def pack(program, name, host, targets):
     """Packs a folder called `name`, which holds the program and what goes with it."""
     folder = ARCHIVES / name
     shutil.rmtree(ARCHIVES, ignore_errors=True)
@@ -84,6 +60,7 @@ def pack(program, name):
     shutil.copy(program, folder)
     for document in ("LICENSE", "README.md", "CHANGELOG.md"):
         shutil.copy(REPO_ROOT / document, folder)
+    write_licenses(host, targets, folder)
     archive_format = "zip" if platform.system() == "Windows" else "gztar"
     archive = shutil.make_archive(str(folder), archive_format, ARCHIVES, name)
     shutil.rmtree(folder)
@@ -96,8 +73,8 @@ def main():
         version = package_version()
         program = build(targets, environment, "cogs.exe" if host == "windows-x64" else "cogs")
         check(program, version, host)
-        print(f"packed {pack(program, f'cogs-{version}-{host}')}")
-    except ReleaseError as error:
+        print(f"packed {pack(program, f'cogs-{version}-{host}', host, targets)}")
+    except (ReleaseError, OSError) as error:
         print(f"build_release: {error}", file=sys.stderr)
         return 1
     return 0

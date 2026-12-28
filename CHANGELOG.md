@@ -17,6 +17,7 @@ The first version, for Windows and Linux on x64 and for macOS on both processors
 - **`cogs doctor`** says what this computer has and what would stop a build.
 - **`cogs self update`** replaces `cogs` with its newest version.
 - **Install scripts**, `install.sh` and `install.ps1`.
+- **The licences of everything built into `cogs`**, in `LICENSES.txt` and `LICENSES-rust-library.html` beside the program in each archive.
 
 ### Known limits
 

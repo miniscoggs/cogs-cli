@@ -8,7 +8,7 @@ How to test `cogs`, and what has been tested where. [docs/BRINGUP.md](docs/BRING
 python tools/verify.py
 ```
 
-It checks formatting, lints and runs every test that is quick, in about a minute from nothing. It must pass before every commit. The tests use small stand-ins for the engine and its tools and a server on this computer, and never touch the cache in your home folder.
+It checks formatting, lints, runs every test that is quick and checks that everything linked into each system's program has its licence notices, in about a minute from nothing. It must pass before every commit. The tests use small stand-ins for the engine and its tools and a server on this computer, and never touch the cache in your home folder.
 
 ## The end-to-end run
 
