@@ -1,11 +1,17 @@
 name: Release
 
-# On a pushed v* tag: checks the version, runs the gate, builds cogs for every host and creates the
-# GitHub release. Run by hand it is a dry run, which publishes nothing.
+# On a pushed v* tag, or by hand on main with `publish` ticked: checks the version, runs the gate,
+# builds cogs for every host and creates the GitHub release, with its tag if there is none yet.
+# By hand without `publish` it is a dry run, which publishes nothing.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release (leave off for a dry run)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +31,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+
+      - name: Check that a release by hand is a new one, from main
+        if: inputs.publish
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::run it on main"; exit 1; }
+          tag=$(python tools/release_notes.py --print-tag)
+          if [ -n "$(git ls-remote origin "refs/tags/$tag")" ]; then
+            echo "::error::there is a tag $tag already"
+            exit 1
+          fi
 
       - name: Check the version and show the release notes
         run: |
@@ -98,7 +114,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.publish
     needs: checksums
     runs-on: ubuntu-latest
     permissions:
@@ -121,5 +137,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python tools/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          tag=$(python tools/release_notes.py --print-tag)
+          python tools/release_notes.py > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"

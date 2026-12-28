@@ -2,6 +2,7 @@
 """Check that everything states one version, then print that release's notes as markdown.
 
     python tools/release_notes.py [v0.1.0]
+    python tools/release_notes.py --print-tag    print the release's tag instead
 
 The version is the one in Cargo.toml. It must be that of the newest section of CHANGELOG.md, which
 holds the notes, and of the tag when one is given.
@@ -39,8 +40,11 @@ def release_notes(tag):
 def main():
     parser = argparse.ArgumentParser(description="Check a release's version and print its notes.")
     parser.add_argument("tag", nargs="?", help="the release's tag, eg v0.1.0")
+    parser.add_argument("--print-tag", action="store_true", help="print the tag, not the notes")
+    options = parser.parse_args()
     try:
-        print(release_notes(parser.parse_args().tag))
+        notes = release_notes(options.tag)
+        print(f"v{package_version()}" if options.print_tag else notes)
     except ReleaseError as error:
         print(f"release_notes: {error}", file=sys.stderr)
         return 1
