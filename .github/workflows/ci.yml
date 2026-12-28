@@ -43,3 +43,67 @@ jobs:
         run: |
           python tools/lint_workflows.py
           shellcheck install.sh
+
+  end-to-end:
+    name: end to end on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: cogs-cli
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: cogs-cli
+          persist-credentials: false
+
+      - name: Check out the engine beside it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: miniscoggs/cogs-engine
+          ref: main # a release's tag once there is one
+          path: cogs-engine
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the Rust that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Install a browser to play the game in
+        if: runner.os == 'Linux'
+        env:
+          PLAYWRIGHT_VERSION: "1.63.0"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" "playwright@$PLAYWRIGHT_VERSION"
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
+
+      # not the engines, which the run packs anew from the checkout
+      - name: Cache the tools and libraries that cogs downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/e2e/cogs-home/tools
+            ${{ runner.temp }}/e2e/cogs-home/deps
+          key: e2e-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cogs-engine/cli.json', 'cogs-engine/cmake/*.cmake') }}
+
+      - name: Make, build and test a game with cogs
+        env:
+          COGS_E2E_DIR: ${{ runner.temp }}/e2e # short, for the paths on Windows
+        run: python tools/verify.py --e2e-only
+
+      - name: Upload the pictures of the game
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end-pictures
+          path: cogs-cli/target/end_to_end_*.png
+          if-no-files-found: warn

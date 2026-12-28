@@ -82,10 +82,10 @@ Besides Rust and a C compiler it takes Python 3.11 or newer. Then:
 cargo run -- --help         run it
 python tools/verify.py      check formatting, lint and test; must pass before every commit
 python tools/verify.py --e2e    also lint the workflows, and make, build, test and play a game with an
-                                engine's real tools, a few minutes
+                                engine's real tools, several minutes
 ```
 
-`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape, and `--e2e` uses what is committed in that checkout, or in the one `COGS_E2E_ENGINE_DIR` names; it also needs git, and Node with Playwright and its Chromium to play the game in, of which it leaves a picture in `target/end_to_end.png`. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
+`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape. [TESTING.md](TESTING.md) explains the end-to-end run and says what has been tested where and what still needs a person. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
 
 ### Releasing
 

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Check formatting, lint and run the tests.
 
-    python tools/verify.py          what must pass before every commit
-    python tools/verify.py --e2e    also lint the workflows, on Linux, and the slow end-to-end run, which
-                                    downloads real tools, then makes, builds, tests and plays a game
+    python tools/verify.py             what must pass before every commit
+    python tools/verify.py --e2e       also lint the workflows, on Linux, and the slow end-to-end run,
+                                       which downloads real tools, then makes, builds and tests a game
+    python tools/verify.py --e2e-only  nothing but that run
 
-The end-to-end run needs git, an engine (a checkout beside this repository, or the one that
-COGS_E2E_ENGINE_DIR names), and Node with Playwright and its Chromium, to play the game in. It leaves
-a picture of the game in target/end_to_end.png.
+The end-to-end run needs git and an engine: a checkout beside this repository, or the one that
+COGS_E2E_ENGINE_DIR names. On Linux it also plays the game, for which it needs Node with Playwright
+and its Chromium, and leaves pictures in target/end_to_end_debug.png and target/end_to_end_release.png.
+It starts with nothing downloaded, unless COGS_E2E_DIR names a folder to work in: the tools and
+libraries that an earlier run left there are used again.
 
 Exits non-zero on the first failure. Needs a C compiler and Rust: rust-toolchain.toml names the
 version, and rustup installs it when it is missing. The tests never touch the cache in your home
@@ -41,10 +44,13 @@ def main():
     parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
     parser.add_argument("--e2e", action="store_true",
                         help="also the slow end-to-end run, which builds a game with real tools")
-    steps = list(STEPS)
-    if parser.parse_args().e2e:
+    parser.add_argument("--e2e-only", action="store_true", help="only the end-to-end run")
+    options = parser.parse_args()
+    steps = [] if options.e2e_only else list(STEPS)
+    if options.e2e:
         if platform.system() == "Linux":  # the pinned actionlint is Linux's
             steps.append(LINT_WORKFLOWS)
+    if options.e2e or options.e2e_only:
         steps.append(END_TO_END)
 
     # for a test that forgets to set its own

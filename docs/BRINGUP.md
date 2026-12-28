@@ -52,7 +52,8 @@ Code that was written on Linux with no display and has not run on Windows or mac
 
 ## CI
 
-- `tests/end_to_end.rs`: no job runs `python tools/verify.py --e2e`, so real tools have been fetched and used only on Linux.
+- The `end to end` jobs of `.github/workflows/ci.yml` have never run; only the Linux run has, and not on a runner. Assumed: on Linux, Playwright's Chromium installs and draws WebGPU on the runner, and the games build with nothing on `PATH` but the runner's own `bash`, `dirname`, `env`, `mv`, `sh`, `tar` and `xz`. On Windows and macOS, every tool in `cli.json` starts and `cogs` makes and builds a game natively, the first native build through `cogs`, whose `ctest` may open the game's window. On all three, `git archive` packs the engine beside this repository as it does here, and tools that `actions/cache` restored still work, with their links and executable bits.
+- The same jobs on Windows: the build folder and the engine's `node_modules` in the runner's temporary folder are assumed to stay under 260 characters.
 - `tests/install.rs`, `a_real_file_comes_through_the_proxy`: skipped on the runners, which have no proxy, so no test there downloads over TLS.
 - `.github/workflows/release.yml` has never run, not even by hand. Assumed: the runners' `rustup` adds the targets it is asked for; `lipo` keeps the signature that the linker gave each half of the macOS program, without which it would not start on Apple silicon; the static C runtime links on Windows; three archives arrive with the names `install.sh` and `install.ps1` look for; and `gh release create` attaches them. Start it by hand before the first tag. `tools/build_release.py` has run on Linux only.
 - GitHub's `releases/latest/download/` address is assumed to lead to the newest release of `cogs`, which holds while this repository releases nothing else.
