@@ -1,12 +1,16 @@
 //! What the `cogs` program is made of, one module for each idea.
 
 pub mod cache;
+pub mod captured;
 pub mod command_line;
 pub mod commands;
+pub mod compiler;
 pub mod contract;
 pub mod doctor;
 pub mod download;
+pub mod emscripten;
 pub mod engine;
+pub mod environment;
 pub mod error;
 pub mod host;
 pub mod install;

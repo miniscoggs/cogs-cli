@@ -7,6 +7,7 @@
 //! deps/                    what the engine's own build downloads
 //! downloads/               archives in flight
 //! locks/                   one file for each entry, see `lock`
+//! visual-studio.json       what Visual Studio's compiler needs in the environment
 //! ```
 //!
 //! An entry, an engine or a tool, counts only once it is marked ready. It is unpacked into its
@@ -92,6 +93,10 @@ impl Cache {
 
     pub fn downloads(&self) -> PathBuf {
         self.root.join("downloads")
+    }
+
+    pub fn visual_studio(&self) -> PathBuf {
+        self.root.join("visual-studio.json")
     }
 
     pub fn engine(&self, version: Version) -> Entry {

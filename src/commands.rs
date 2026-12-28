@@ -16,7 +16,7 @@ use crate::host::Host;
 use crate::install::Installed;
 use crate::project::Project;
 use crate::target::Target;
-use crate::tools::{BUILD_TOOLS, Tools};
+use crate::tools::{self, Tools};
 
 pub fn run(command_line: &CommandLine) -> Result<()> {
     let global = &command_line.global;
@@ -38,8 +38,8 @@ fn new(_options: &NewOptions) -> Result<()> {
 }
 
 fn fetch(options: &FetchOptions, global: &GlobalOptions) -> Result<()> {
-    let (project, _) = find_game(options.target)?;
-    make_ready(&Cache::of_this_user()?, &project, global)?;
+    let (project, target) = find_game(options.target)?;
+    make_ready(&Cache::of_this_user()?, &project, target, global)?;
     Ok(())
 }
 
@@ -91,9 +91,14 @@ fn current_folder() -> Result<PathBuf> {
         .map_err(|cause| Error::Failed(format!("cannot tell which folder this is: {cause}")))
 }
 
-/// Makes sure the game's engine and the tools that every target needs are on this computer, and
-/// says for each whether it was fetched.
-fn make_ready(cache: &Cache, project: &Project, global: &GlobalOptions) -> Result<Engine> {
+/// Makes sure the game's engine and the tools for `target` are on this computer, and says for each
+/// whether it was fetched.
+fn make_ready(
+    cache: &Cache,
+    project: &Project,
+    target: Target,
+    global: &GlobalOptions,
+) -> Result<Engine> {
     let (host, output) = (Host::current()?, global.output());
     let version = project.engine_version;
     let mut said_already = None;
@@ -116,7 +121,7 @@ fn make_ready(cache: &Cache, project: &Project, global: &GlobalOptions) -> Resul
         contract: &engine.contract,
         host,
     };
-    for name in BUILD_TOOLS {
+    for name in tools::needed_for(&[target]) {
         let installed = tools.fetch(name, output)?;
         if said_already != Some(name) {
             output.note(&installed.describe(&tools.entry(name)));

@@ -1,15 +1,19 @@
 //! The tools that build a game, eg CMake. Each engine version names its own in `cli.json`, and they
 //! are always the cache's copies, never ones that were already on the computer.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::cache::{Cache, Entry};
 use crate::contract::{Contract, ToolName};
 use crate::download::Expected;
+use crate::emscripten;
 use crate::error::Result;
 use crate::host::Host;
 use crate::install::{Installed, Source, install};
 use crate::output::Output;
+use crate::process;
+use crate::target::Target;
 
 /// What every target needs.
 pub const BUILD_TOOLS: [ToolName; 4] = [
@@ -18,6 +22,15 @@ pub const BUILD_TOOLS: [ToolName; 4] = [
     ToolName::Node,
     ToolName::Python,
 ];
+
+/// The tools that building for `targets` takes, in the order to fetch them.
+pub fn needed_for(targets: &[Target]) -> Vec<ToolName> {
+    let mut names = BUILD_TOOLS.to_vec();
+    if targets.contains(&Target::Web) {
+        names.push(ToolName::Emsdk);
+    }
+    names
+}
 
 /// A program that is in one of the tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +82,11 @@ pub struct Tools<'a> {
 
 impl Tools<'_> {
     pub fn entry(&self, name: ToolName) -> Entry {
-        let version = &self.contract.tool(name).version;
+        let version = match name {
+            // what is installed in it is what matters
+            ToolName::Emsdk => self.contract.emscripten_version(),
+            _ => &self.contract.tool(name).version,
+        };
         self.cache.tool(name.name(), version)
     }
 
@@ -81,7 +98,10 @@ impl Tools<'_> {
             expected: Expected::Sha256(&archive.sha256),
             strip: archive.strip,
         };
-        install(&self.entry(name), &source, output, &|_| Ok(()))
+        install(&self.entry(name), &source, output, &|folder| match name {
+            ToolName::Emsdk => emscripten::set_up(self, folder, output),
+            _ => Ok(()),
+        })
     }
 
     /// The folder to put on `PATH` for the tool. It is there once the tool is fetched.
@@ -89,6 +109,16 @@ impl Tools<'_> {
         let archive = self.contract.archive(name, self.host)?;
         let folder = self.entry(name).folder().join(&archive.bin);
         Ok(folder.components().collect()) // drops the `.` that stands for the top folder
+    }
+
+    /// The user's `PATH` with the tools that every target needs before it, then `more`.
+    pub fn path_with(&self, more: &[PathBuf]) -> Result<OsString> {
+        let mut folders = Vec::new();
+        for name in BUILD_TOOLS {
+            folders.push(self.bin_folder(name)?);
+        }
+        folders.extend_from_slice(more);
+        process::path_starting_with(&folders)
     }
 
     /// Where `program` is, once its tool is fetched.

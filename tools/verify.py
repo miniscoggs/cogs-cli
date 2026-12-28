@@ -2,7 +2,10 @@
 """Check formatting, lint and run the tests.
 
     python tools/verify.py          what must pass before every commit
-    python tools/verify.py --e2e    also the slow end-to-end run (there is none yet)
+    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools
+
+The end-to-end run needs an engine: a checkout beside this repository, or the one that
+COGS_E2E_ENGINE_DIR names.
 
 Exits non-zero on the first failure. Needs a C compiler and Rust: rust-toolchain.toml names the
 version, and rustup installs it when it is missing. The tests never touch the cache in your home
@@ -21,17 +24,25 @@ STEPS = (
     ("cargo", "clippy", "--locked", "--all-targets", "--", "--deny", "warnings"),
     ("cargo", "test", "--locked"),
 )
+END_TO_END = ("cargo", "test", "--locked", "--test", "end_to_end", "--", "--ignored", "--nocapture")
+
+# an Emscripten that does not work: a build that fails has used the user's instead of the cache's
+BROKEN_EMSCRIPTEN = {
+    name: str(REPO_ROOT / "target" / "no-emscripten")
+    for name in ("EMSDK", "EMSDK_PYTHON", "EM_CONFIG", "EM_LLVM_ROOT", "EM_BINARYEN_ROOT")
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
     parser.add_argument("--e2e", action="store_true",
-                        help="also the slow end-to-end run (there is none yet)")
-    parser.parse_args()
+                        help="also the slow end-to-end run, which downloads real tools")
+    steps = STEPS + ((END_TO_END,) if parser.parse_args().e2e else ())
 
     # for a test that forgets to set its own
     environment = {**os.environ, "COGS_HOME": str(REPO_ROOT / "target" / "cogs-home")}
-    for step in STEPS:
+    environment.update(BROKEN_EMSCRIPTEN)
+    for step in steps:
         print(f"== {' '.join(step)}", flush=True)
         try:
             exit_code = subprocess.run(step, cwd=REPO_ROOT, env=environment).returncode

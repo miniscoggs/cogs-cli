@@ -15,6 +15,12 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - Building `aws-lc-rs`, the cryptography, is assumed to need only Visual Studio's C++ tools.
 - The engine's packages (`src/engine.rs`): Node's `npm.cmd` is assumed to start as any program does, with the cache's Node first on `PATH`, and `npm ci` to stay within the length of path Windows allows. `tests/fetch.rs` starts a stand-in `npm.cmd`.
 - The tools' programs (`src/tools.rs`): `cmake.exe`, `ctest.exe`, `ninja.exe`, `node.exe`, `npm.cmd` and `python.exe` are assumed to be in the folders `cli.json` names.
+- Finding Visual Studio (`src/compiler.rs`): `vswhere.exe` is assumed to be in `Microsoft Visual Studio\Installer` under `%ProgramFiles(x86)%`, and to print `[]` when no Visual Studio has the C++ tools.
+- Visual Studio's variables (`src/compiler.rs`): `vcvars64.bat` is assumed to set `INCLUDE` always and `WindowsSdkDir` only when there is a Windows SDK. They are kept in `visual-studio.json` in the cache until Visual Studio's version or folder changes, which assumes that a new Windows SDK alone does not make the kept ones wrong.
+- In a Visual Studio prompt for x64 (`src/compiler.rs`): `VSCMD_ARG_TGT_ARCH` is assumed to be `x64`, and that prompt's own variables to be enough.
+- Reading a script's variables (`src/captured.rs`): `cmd /u` is assumed to print what `set` and `echo` say as UTF-16, and the quotes in the command line to survive a folder with spaces in its name.
+- Installing Emscripten (`src/emscripten.rs`): the SDK's installer is assumed to run with the cache's Python, `emsdk_env.bat` to put the SDK's folders in front of `PATH`, and both to work with a home folder whose name has spaces or accents. `emcc.py --version` is assumed to print the same line as on Linux.
+- `cogs fetch --target web` with stand-in tools (`tests/fetch.rs`) is not tested on Windows: the stand-in Python is a script, which cannot be a `python.exe`.
 - The progress line in the old console: `\r` is assumed to go back to the start of the line.
 
 ## macOS
@@ -23,11 +29,15 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - `cogs --version` on an Intel Mac is assumed to say `macos-x64`. No CI job runs on one.
 - Certificates (`src/download.rs`): the same as on Windows, with the keychain's check.
 - The tools' programs (`src/tools.rs`) are assumed to be in the folders `cli.json` names, Python as `python3`, and `npm ci` to work with the cache's Node.
+- Finding the compiler (`src/compiler.rs`): `xcrun --find clang` is assumed to fail when the command line tools are missing. It may also make macOS offer to install them.
+- Building with clang (`src/compiler.rs`) is assumed to need nothing in the environment.
+- Installing Emscripten (`src/emscripten.rs`): the SDK's installer downloads with the system's `curl`, which is assumed to be there and to use the proxy and certificate variables. `emsdk_env.sh` is assumed to work in the system's bash 3.2.
 - Programs that were downloaded and unpacked are assumed to start with no question from Gatekeeper, since `cogs` does not mark them as downloaded.
 
 ## CI
 
 - `.github/workflows/ci.yml`: it has never run. `rustup toolchain install` without a name is assumed to install the version and the components in `rust-toolchain.toml` on all three runners.
+- `tests/end_to_end.rs`: no job runs `python tools/verify.py --e2e`, so real tools have been fetched and used only on Linux.
 - `tests/install.rs`, `a_real_file_comes_through_the_proxy`: skipped on the runners, which have no proxy, so no test there downloads over TLS.
 
 ## Resolved

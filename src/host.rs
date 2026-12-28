@@ -62,6 +62,21 @@ impl Host {
     pub fn can_build(self, target: Target) -> bool {
         target == Target::Web || target == self.default_target()
     }
+
+    pub fn check_can_build(self, target: Target) -> Result<()> {
+        if self.can_build(target) {
+            return Ok(());
+        }
+        let own = self.default_target();
+        let possible = if own == Target::Web {
+            "web".to_string()
+        } else {
+            format!("{own} and web")
+        };
+        Err(Error::Failed(format!(
+            "a game for {target} cannot be built on {self}, only one for {possible}"
+        )))
+    }
 }
 
 impl fmt::Display for Host {
@@ -105,5 +120,18 @@ mod tests {
         assert!(!Host::MacosX64.can_build(Target::Windows));
         assert_eq!(Host::LinuxX64.default_target(), Target::Web);
         assert!(!Host::LinuxX64.can_build(Target::Macos));
+
+        let refusal = |host: Host| {
+            let error = host.check_can_build(Target::Windows).unwrap_err();
+            error.to_string()
+        };
+        assert_eq!(
+            refusal(Host::LinuxX64),
+            "a game for windows cannot be built on linux-x64, only one for web"
+        );
+        assert_eq!(
+            refusal(Host::MacosArm64),
+            "a game for windows cannot be built on macos-arm64, only one for macos and web"
+        );
     }
 }

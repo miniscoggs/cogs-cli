@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::cache::{Cache, Entry, folder_size};
+use crate::compiler;
 use crate::contract::ToolName;
 use crate::download;
 use crate::engine::{self, Engine};
@@ -11,7 +12,7 @@ use crate::host::Host;
 use crate::output::{Output, answer, describe_size};
 use crate::project::Project;
 use crate::target::Target;
-use crate::tools::{BUILD_TOOLS, Tools};
+use crate::tools::{self, Tools};
 use crate::version::Version;
 
 /// Prints the report as it goes. Fails when something would stop a build, after the whole of it.
@@ -30,8 +31,9 @@ pub fn examine(
         problems: 0,
     };
     report.examine_cache();
-    line("compiler", "not checked yet");
-    match Project::find_if_any(start) {
+    let game = Project::find_if_any(start);
+    report.examine_compiler(game.as_ref().ok().and_then(Option::as_ref));
+    match game {
         Ok(Some(project)) => report.examine_game(&project, engine_folder),
         Ok(None) => line("game", "none in this folder"),
         Err(error) => report.problem("game", &error.to_string()),
@@ -68,12 +70,22 @@ impl Report<'_> {
         }
     }
 
+    /// A missing compiler is a problem unless `game` is one that does without it.
+    fn examine_compiler(&mut self, game: Option<&Project>) {
+        let needed = game.is_none_or(|game| game.targets.contains(&self.host.default_target()));
+        match compiler::find(self.host, self.output) {
+            Ok(found) => line("compiler", &found),
+            Err(error) if needed => self.problem("compiler", &error.to_string()),
+            Err(_) => line("compiler", "none, and this game needs none"),
+        }
+    }
+
     fn examine_game(&mut self, project: &Project, engine_folder: Option<&Path>) {
         let folder = project.folder.display();
         line("game", &format!("{} in {folder}", project.name));
         self.examine_targets(project);
         if let Some(engine) = self.examine_engine(project.engine_version, engine_folder) {
-            self.examine_tools(&engine);
+            self.examine_tools(&engine, &project.targets);
         }
     }
 
@@ -124,13 +136,13 @@ impl Report<'_> {
         }
     }
 
-    fn examine_tools(&mut self, engine: &Engine) {
+    fn examine_tools(&mut self, engine: &Engine, targets: &[Target]) {
         let tools = Tools {
             cache: self.cache,
             contract: &engine.contract,
             host: self.host,
         };
-        for name in BUILD_TOOLS {
+        for name in tools::needed_for(targets) {
             self.examine_tool(&tools, name);
         }
     }

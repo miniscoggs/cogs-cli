@@ -33,6 +33,25 @@ const NPM: &str = "@echo off\r\n\
     >npm-ran.txt echo %* with fake node, bytecode %PYTHONDONTWRITEBYTECODE%\r\n\
     if exist broken (echo no such package 1>&2 & exit /b 3)\r\n";
 
+/// Runs a "Python" file, which is a shell script here.
+const PYTHON: &str = "#!/bin/sh\n\
+    if [ $# = 0 ]; then echo fake python3; else exec sh \"$@\"; fi\n";
+
+/// Installs a compiler that says it is the version asked for, or fails for one called `broken`.
+const EMSDK: &str = "echo \"$* from ${EMSDK-nowhere}\" >> emsdk-ran.txt\n\
+    if [ $2 = broken ]; then echo 'no such version' >&2; exit 1; fi\n\
+    mkdir -p upstream/emscripten\n\
+    echo \"echo 'emcc (fake) $2 (1a2b3c)'\" > upstream/emscripten/emcc.py\n";
+const EMSDK_ENV: &str = "folder=$(cd \"$(dirname \"$BASH_SOURCE\")\" && pwd)\n\
+    echo asked >> \"$folder/emsdk-ran.txt\"\n\
+    echo this is not a variable=1\n\
+    export EMSDK=\"$folder\" EMSDK_NODE=\"$folder/node\" SSL_CERT_FILE=theirs.pem\n\
+    export PATH=\"$folder:$folder/upstream/emscripten:$PATH\"\n";
+
+/// The stand-in Python is a script, which cannot be a `python.exe`, so nothing for web is fetched
+/// on Windows.
+const TARGET: &str = if cfg!(windows) { "windows" } else { "web" };
+
 /// A game, an empty cache, and an engine with its tools to fetch from files.
 struct Setup {
     folder: PathBuf,
@@ -64,15 +83,22 @@ impl Setup {
     /// Packs the fake tools and gives a contract that lists them.
     fn contract(&self) -> Value {
         let mut contract: Value = serde_json::from_str(CONTRACT).unwrap();
-        for name in BUILD_TOOLS {
+        for name in ToolName::ALL {
             let programs: &[&str] = match name {
                 ToolName::Cmake => &["cmake", "ctest"],
                 ToolName::Python => &["python3"],
+                ToolName::Emsdk => &[],
                 _ => &[name.name()],
             };
             let scripts: Vec<_> = programs
                 .iter()
-                .map(|program| (format!("top/bin/{program}"), says_its_name(program)))
+                .map(|program| {
+                    let script = match *program {
+                        "python3" => PYTHON.to_string(),
+                        _ => format!("#!/bin/sh\necho fake {program}\n"),
+                    };
+                    (format!("top/bin/{program}"), script)
+                })
                 .collect();
             let mut items: Vec<_> = scripts
                 .iter()
@@ -81,6 +107,10 @@ impl Setup {
             if name == ToolName::Node {
                 let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
                 items.push(Item::Program(["top/bin/", npm].concat().leak(), NPM));
+            }
+            if name == ToolName::Emsdk {
+                items.push(Item::File("top/emsdk.py", EMSDK));
+                items.push(Item::File("top/emsdk_env.sh", EMSDK_ENV));
             }
             let (file_name, archive) = match name {
                 ToolName::Ninja => ("ninja.zip".to_string(), zip(&items)),
@@ -119,6 +149,8 @@ impl Setup {
             .env("COGS_HOME", self.cache().root())
             .env("COGS_ENGINE_URL", self.url("engine-{version}.tar.gz"))
             .env_remove("COGS_ENGINE_DIR")
+            .env("EMSDK", "somebody-elses")
+            .env("EMSDK_PYTHON", "somebody-elses")
             .output()
             .unwrap()
     }
@@ -146,10 +178,6 @@ impl Setup {
         let output = self.cogs(&[&["doctor"], arguments].concat());
         (output.status.code(), text(&output.stdout))
     }
-}
-
-fn says_its_name(program: &str) -> String {
-    format!("#!/bin/sh\necho fake {program}\n")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -181,7 +209,8 @@ fn listing(folder: &Path) -> Vec<(PathBuf, SystemTime)> {
 #[test]
 fn fetch_gets_the_engine_and_its_tools_once() {
     let setup = Setup::new("fetch_once");
-    let said = setup.succeed(&["fetch", "--target", "web"]);
+    let expected = if TARGET == "web" { 6 } else { 5 }; // the emsdk comes last
+    let said = setup.succeed(&["fetch", "--target", TARGET]);
     assert_eq!(
         entry_lines(&said),
         [
@@ -190,7 +219,8 @@ fn fetch_gets_the_engine_and_its_tools_once() {
             "cmake 4.5.2: fetched",
             "ninja 1.13.0: fetched",
             "python 3.13.18: fetched",
-        ]
+            "emsdk 5.0.6: fetched",
+        ][..expected]
     );
     let cache = setup.cache();
     let engine = cache.engine("0.0.1".parse().unwrap());
@@ -202,7 +232,7 @@ fn fetch_gets_the_engine_and_its_tools_once() {
     );
 
     fs::remove_dir_all(setup.folder.join("remote")).unwrap(); // nothing is left to fetch from
-    let said = setup.succeed(&["fetch", "--target", "web"]);
+    let said = setup.succeed(&["fetch", "--target", TARGET]);
     assert_eq!(
         entry_lines(&said),
         [
@@ -211,9 +241,10 @@ fn fetch_gets_the_engine_and_its_tools_once() {
             "ninja 1.13.0: already there",
             "node 24.24.0: already there",
             "python 3.13.18: already there",
-        ]
+            "emsdk 5.0.6: already there",
+        ][..expected]
     );
-    assert_eq!(setup.succeed(&["fetch", "--quiet"]), "");
+    assert_eq!(setup.succeed(&["fetch", "--target", TARGET, "--quiet"]), "");
 }
 
 #[cfg(unix)]
@@ -224,7 +255,7 @@ fn every_program_is_found_and_runs() {
     use cogs_cli::tools::{Program, Tools};
 
     let setup = Setup::new("fetch_programs");
-    setup.succeed(&["fetch", "--target", "web"]);
+    setup.succeed(&["fetch", "--target", TARGET]);
     let cache = setup.cache();
     let engine = cache.engine("0.0.1".parse().unwrap());
     let tools = Tools {
@@ -243,6 +274,77 @@ fn every_program_is_found_and_runs() {
         let output = process::command(&place).output().unwrap();
         assert_eq!(text(&output.stdout), format!("fake {name}\n"));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_web_build_gets_its_own_emscripten() {
+    use cogs_cli::contract::Contract;
+    use cogs_cli::environment::Environment;
+    use cogs_cli::output::Output;
+    use cogs_cli::target::Target;
+    use cogs_cli::tools::{Program, Tools};
+    use std::env;
+
+    let setup = Setup::new("web_environment");
+    setup.succeed(&["fetch", "--target", "web"]);
+    let look = |cache: &Cache| {
+        let engine = cache.engine("0.0.1".parse().unwrap());
+        let tools = Tools {
+            cache,
+            contract: &Contract::load(engine.folder()).unwrap(),
+            host: Host::current().unwrap(),
+        };
+        let sdk = tools.entry(ToolName::Emsdk).folder().to_path_buf();
+        let environment = Environment::prepare(&tools, Target::Web, Output::Quiet).unwrap();
+        let variables = &environment.variables;
+        assert_eq!(variables["EMSDK"], sdk.as_os_str());
+        assert_eq!(variables["EMSDK_NODE"], sdk.join("node").as_os_str());
+        assert_eq!(
+            variables["EMSDK_PYTHON"],
+            tools.program(Program::Python).unwrap().as_os_str()
+        );
+        assert_eq!(variables.len(), 4, "{variables:?}"); // so not SSL_CERT_FILE
+
+        let mut expected: Vec<_> = BUILD_TOOLS
+            .iter()
+            .map(|name| tools.bin_folder(*name).unwrap())
+            .collect();
+        expected.extend([sdk.clone(), sdk.join("upstream/emscripten")]);
+        expected.extend(env::split_paths(&env::var_os("PATH").unwrap()));
+        let path: Vec<_> = env::split_paths(&variables["PATH"]).collect();
+        assert_eq!(path, expected);
+        fs::read_to_string(sdk.join("emsdk-ran.txt")).unwrap()
+    };
+
+    let installed = "install 5.0.6 from nowhere\nactivate 5.0.6 from nowhere\nasked\n";
+    assert_eq!(look(&setup.cache()), installed); // not asked again
+
+    let moved = setup.folder.join("moved");
+    fs::rename(setup.cache().root(), &moved).unwrap();
+    let moved = Cache::new(moved);
+    let asked_again = format!("{installed}asked\n");
+    assert_eq!(look(&moved), asked_again);
+    assert_eq!(look(&moved), asked_again);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_emscripten_that_cannot_be_installed_does_not_stay() {
+    let setup = Setup::new("fetch_emsdk_fails");
+    let mut contract = setup.contract();
+    contract["tools"]["emsdk"]["emscripten"] = json!("broken");
+    setup.publish_engine(&contract, &[]);
+    let output = setup.cogs(&["fetch", "--target", "web"]);
+    assert_eq!(output.status.code(), Some(1));
+    let said = text(&output.stderr);
+    assert!(
+        said.contains("cannot install Emscripten broken: "),
+        "{said}"
+    );
+    assert!(said.contains("no such version"), "{said}");
+    let sdk = setup.cache().tool("emsdk", "broken");
+    assert!(!sdk.folder().exists());
 }
 
 #[test]
@@ -284,7 +386,7 @@ fn an_engine_whose_packages_cannot_be_installed_does_not_stay() {
     assert!(said.contains("no such package"), "{said}");
 
     setup.publish_engine(&contract, &[]);
-    let said = setup.succeed(&["fetch", "--target", "web"]);
+    let said = setup.succeed(&["fetch", "--target", TARGET]);
     assert!(said.contains("engine 0.0.1: fetched"), "{said}");
 }
 
@@ -318,13 +420,13 @@ fn a_named_engine_folder_is_used_and_left_alone() {
     let before = listing(&engine);
 
     let arguments = ["--engine-dir", "../my-engine"];
-    let said = setup.succeed(&[&["fetch"], &arguments[..]].concat());
+    let said = setup.succeed(&[&["fetch", "--target", TARGET], &arguments[..]].concat());
     assert!(
         said.contains("warning: the game asks for engine 0.0.1, but "),
         "{said}"
     );
     assert!(said.contains("engine 0.0.2: used from "), "{said}");
-    assert_eq!(entry_lines(&said).len(), BUILD_TOOLS.len());
+    assert!(entry_lines(&said).len() >= BUILD_TOOLS.len(), "{said}");
     let (exit_code, report) = setup.doctor(&arguments);
     assert_eq!(exit_code, Some(0), "{report}");
     assert!(report.contains("used from "), "{report}");
@@ -346,7 +448,7 @@ fn doctor_says_what_is_here_and_what_can_be_fetched() {
         ),
         "cogs-home, 0.0 MB",
         "none fetched yet",
-        "not checked yet",
+        "\ncompiler ",
         "my_game in ",
         "not here yet, fetched when it is needed",
     ] {
@@ -354,17 +456,18 @@ fn doctor_says_what_is_here_and_what_can_be_fetched() {
     }
     assert!(!setup.cache().root().exists()); // looking makes nothing
 
-    setup.succeed(&["fetch"]);
+    setup.succeed(&["fetch", "--target", TARGET]);
     let (exit_code, report) = setup.doctor(&[]);
     assert_eq!(exit_code, Some(0), "{report}");
     let ready = report.lines().filter(|line| line.ends_with(" ready"));
-    assert_eq!(ready.count(), 1 + BUILD_TOOLS.len(), "{report}");
+    let tools = if TARGET == "web" { 5 } else { 4 };
+    assert_eq!(ready.count(), 1 + tools, "{report}");
 }
 
 #[test]
 fn doctor_fails_when_a_build_would() {
     let setup = Setup::new("doctor_fails");
-    setup.succeed(&["fetch"]);
+    setup.succeed(&["fetch", "--target", TARGET]);
     let python = setup.cache().tool("python", "3.13.18");
     python.remove().unwrap();
     fs::remove_file(setup.remote("python.tar.gz")).unwrap();

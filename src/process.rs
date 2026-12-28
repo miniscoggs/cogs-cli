@@ -2,9 +2,8 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{self, Command, Stdio};
 
 use crate::error::{Error, Result};
 use crate::output::Output;
@@ -14,6 +13,8 @@ pub fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     // or Python would write into the engine's folder, which must stay as it was fetched
     command.env("PYTHONDONTWRITEBYTECODE", "1");
+    // meant for the user's own Python; the cache's would look for its library there
+    command.env_remove("PYTHONHOME").env_remove("PYTHONPATH");
     command
 }
 
@@ -36,25 +37,49 @@ pub fn path_starting_with(folders: &[PathBuf]) -> Result<OsString> {
 /// Runs `command` to its end and keeps what it prints for the error message, or for `--verbose`.
 /// `purpose` is what the error says could not be done, eg "install the engine's packages".
 pub fn run_quietly(command: &mut Command, purpose: &str, output: Output) -> Result<()> {
-    let line = describe(command);
-    output.detail(&format!("running {line}"));
-    let cannot = |reason: String| Error::Failed(format!("cannot {purpose}: {line} {reason}"));
-    let finished = command
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|cause: io::Error| cannot(format!("cannot be started: {cause}")))?;
-
+    let finished = run(command, purpose, output)?;
     let printed = [&finished.stdout, &finished.stderr]
         .map(|bytes| String::from_utf8_lossy(bytes))
         .concat();
     let printed = printed.trim_end();
-    if !finished.status.success() {
-        return Err(cannot(format!("ended with {}\n{printed}", finished.status)));
-    }
+    check_ended_well(command, purpose, &finished, printed)?;
     if !printed.is_empty() {
         output.detail(printed);
     }
     Ok(())
+}
+
+/// Runs `command` to its end and gives what it printed on standard output.
+pub fn run_for_answer(command: &mut Command, purpose: &str, output: Output) -> Result<Vec<u8>> {
+    let finished = run(command, purpose, output)?;
+    let errors = String::from_utf8_lossy(&finished.stderr);
+    check_ended_well(command, purpose, &finished, errors.trim_end())?;
+    Ok(finished.stdout)
+}
+
+fn run(command: &mut Command, purpose: &str, output: Output) -> Result<process::Output> {
+    output.detail(&format!("running {}", describe(command)));
+    command.stdin(Stdio::null()).output().map_err(|cause| {
+        let line = describe(command);
+        Error::Failed(format!(
+            "cannot {purpose}: {line} cannot be started: {cause}"
+        ))
+    })
+}
+
+fn check_ended_well(
+    command: &Command,
+    purpose: &str,
+    finished: &process::Output,
+    printed: &str,
+) -> Result<()> {
+    if finished.status.success() {
+        return Ok(());
+    }
+    let (line, status) = (describe(command), finished.status);
+    Err(Error::Failed(format!(
+        "cannot {purpose}: {line} ended with {status}\n{printed}"
+    )))
 }
 
 fn describe(command: &Command) -> String {

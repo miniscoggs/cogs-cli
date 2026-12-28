@@ -71,11 +71,7 @@ impl Project {
     /// The target to build for on `host`: the one asked for, or the host's own.
     pub fn choose_target(&self, asked: Option<Target>, host: Host) -> Result<Target> {
         let target = asked.unwrap_or(host.default_target());
-        if !host.can_build(target) {
-            return Err(Error::Failed(format!(
-                "a game for {target} cannot be built on {host}"
-            )));
-        }
+        host.check_can_build(target)?;
         if !self.targets.contains(&target) {
             return Err(Error::at_key(
                 &self.folder.join(PROJECT_FILE),
@@ -229,7 +225,7 @@ debug = "flag"
             .unwrap_err();
         assert_eq!(
             wrong_host.to_string(),
-            "a game for windows cannot be built on linux-x64"
+            "a game for windows cannot be built on linux-x64, only one for web"
         );
         assert_eq!(wrong_host.exit_code(), 1);
         assert_eq!(no_table.exit_code(), 1);

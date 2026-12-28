@@ -4,8 +4,8 @@
 
 It is not finished, and nothing has been released. `cogs --help` shows every command, but only two do their work so far:
 
-- `cogs fetch` downloads the engine a game asks for and its CMake, Ninja, Node and Python. It does not fetch Emscripten yet.
-- `cogs doctor` says what this computer has and what would stop a build. It does not look for the system's compiler yet.
+- `cogs fetch` downloads the engine a game asks for and its CMake, Ninja, Node and Python. With `--target web` it also installs Emscripten, about 1.6 GB on disk.
+- `cogs doctor` says what this computer has and what would stop a build, a missing compiler included.
 
 To use an engine you have checked out, name its folder with `--engine-dir` or in `COGS_ENGINE_DIR`; `cogs` never writes to it. `COGS_ENGINE_URL` changes where engines are downloaded from: an address with `{version}` where the version goes.
 
@@ -16,9 +16,10 @@ Install Rust with [rustup](https://rustup.rs), which picks up the version in `ru
 ```
 cargo run -- --help         run it
 python tools/verify.py      check formatting, lint and test; must pass before every commit
+python tools/verify.py --e2e    also fetch an engine's real tools and compile with them, about a minute
 ```
 
-`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
+`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape, and `--e2e` uses that engine, or the one `COGS_E2E_ENGINE_DIR` names. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
 
 ## Dependencies
 
@@ -27,8 +28,8 @@ python tools/verify.py      check formatting, lint and test; must pass before ev
 | `clap` | Reads the command line and writes the help |
 | `flate2` | Decompresses `.tar.gz` archives |
 | `rustls` | The TLS that `ureq` uses, with no OpenSSL to install. Named here to choose its cryptography, `aws-lc-rs`, and to recognise a certificate problem |
-| `serde` | Turns the engine's `cli.json` into Rust types |
-| `serde_json` | Reads JSON |
+| `serde` | Turns the engine's `cli.json` into Rust types, and what `cogs` keeps in the cache into JSON |
+| `serde_json` | Reads and writes JSON |
 | `sha2` | Works out the SHA-256 of a download |
 | `tar` | Reads the files in a `.tar.gz` |
 | `toml` | Reads a game's `engine.toml` |
