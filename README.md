@@ -2,12 +2,14 @@
 
 `cogs` is the command-line tool for games made with [Cogs](https://github.com/miniscoggs/cogs-engine). It makes a new game, downloads the engine version that game asks for and the tools that build it, then builds, tests and runs the game. All your games share one copy of each download, kept in `.cogs` in your home folder, or in the folder `COGS_HOME` names. The one thing you install yourself is your system's own compiler: Visual Studio's C++ tools on Windows, or the Xcode command line tools on macOS.
 
-It is not finished, and nothing has been released. `cogs --help` shows every command, but only two do their work so far:
+It is not finished, and nothing has been released. `cogs --help` shows every command, but only these do their work so far:
 
 - `cogs fetch` downloads the engine a game asks for and its CMake, Ninja, Node and Python. With `--target web` it also installs Emscripten, about 1.6 GB on disk.
+- `cogs build` fetches the same if it is missing, then builds the game into `build/` in its folder. `--target` chooses what it will run on and `--profile` how it is built, `debug`, `diagnostic` or `release`. The first build also builds the engine; later ones only what changed.
+- `cogs test` builds the game and runs its tests.
 - `cogs doctor` says what this computer has and what would stop a build, a missing compiler included.
 
-To use an engine you have checked out, name its folder with `--engine-dir` or in `COGS_ENGINE_DIR`; `cogs` never writes to it. `COGS_ENGINE_URL` changes where engines are downloaded from: an address with `{version}` where the version goes.
+To use an engine you have checked out, name its folder with `--engine-dir` or in `COGS_ENGINE_DIR`. `cogs` writes nothing there itself, but a build runs `npm ci` in it when its packages are missing or out of date. `COGS_ENGINE_URL` changes where engines are downloaded from: an address with `{version}` where the version goes.
 
 ## Working on it
 
@@ -16,10 +18,10 @@ Install Rust with [rustup](https://rustup.rs), which picks up the version in `ru
 ```
 cargo run -- --help         run it
 python tools/verify.py      check formatting, lint and test; must pass before every commit
-python tools/verify.py --e2e    also fetch an engine's real tools and compile with them, about a minute
+python tools/verify.py --e2e    also make, build and test a game with an engine's real tools, a few minutes
 ```
 
-`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape, and `--e2e` uses that engine, or the one `COGS_E2E_ENGINE_DIR` names. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
+`src/lib.rs` lists the modules, and each says at its top what it is for. `tests/fixtures/cli.json` is a copy of the engine's `cli.json`, the file that tells `cogs` about an engine version. With `cogs-engine` checked out beside this repository, a test fails when the two differ in shape, and `--e2e` uses what is committed in that checkout, or in the one `COGS_E2E_ENGINE_DIR` names; it also needs git. [docs/BRINGUP.md](docs/BRINGUP.md) lists what has not been tried on Windows or macOS.
 
 ## Dependencies
 

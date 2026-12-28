@@ -2,8 +2,9 @@
 
 use std::env;
 use std::ffi::OsString;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, Stdio};
+use std::process::{self, Command, ExitStatus, Stdio};
 
 use crate::error::{Error, Result};
 use crate::output::Output;
@@ -42,7 +43,7 @@ pub fn run_quietly(command: &mut Command, purpose: &str, output: Output) -> Resu
         .map(|bytes| String::from_utf8_lossy(bytes))
         .concat();
     let printed = printed.trim_end();
-    check_ended_well(command, purpose, &finished, printed)?;
+    check_ended_well(command, purpose, finished.status, printed)?;
     if !printed.is_empty() {
         output.detail(printed);
     }
@@ -53,33 +54,60 @@ pub fn run_quietly(command: &mut Command, purpose: &str, output: Output) -> Resu
 pub fn run_for_answer(command: &mut Command, purpose: &str, output: Output) -> Result<Vec<u8>> {
     let finished = run(command, purpose, output)?;
     let errors = String::from_utf8_lossy(&finished.stderr);
-    check_ended_well(command, purpose, &finished, errors.trim_end())?;
+    check_ended_well(command, purpose, finished.status, errors.trim_end())?;
     Ok(finished.stdout)
+}
+
+/// Runs `command` to its end and lets the user see what it prints as it prints it, unless they want
+/// to see only errors.
+pub fn run_in_view(command: &mut Command, purpose: &str, output: Output) -> Result<()> {
+    if output == Output::Quiet {
+        return run_quietly(command, purpose, output);
+    }
+    for (name, value) in command.get_envs() {
+        let name = name.display();
+        output.detail(&match value {
+            Some(value) => format!("with {name}={}", value.display()),
+            None => format!("without {name}"),
+        });
+    }
+    output.detail(&format!("running {}", describe(command)));
+    let status = command
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|cause| cannot_start(command, purpose, &cause))?;
+    check_ended_well(command, purpose, status, "")
 }
 
 fn run(command: &mut Command, purpose: &str, output: Output) -> Result<process::Output> {
     output.detail(&format!("running {}", describe(command)));
-    command.stdin(Stdio::null()).output().map_err(|cause| {
-        let line = describe(command);
-        Error::Failed(format!(
-            "cannot {purpose}: {line} cannot be started: {cause}"
-        ))
-    })
+    command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|cause| cannot_start(command, purpose, &cause))
+}
+
+fn cannot_start(command: &Command, purpose: &str, cause: &io::Error) -> Error {
+    let line = describe(command);
+    Error::Failed(format!(
+        "cannot {purpose}: {line} cannot be started: {cause}"
+    ))
 }
 
 fn check_ended_well(
     command: &Command,
     purpose: &str,
-    finished: &process::Output,
+    status: ExitStatus,
     printed: &str,
 ) -> Result<()> {
-    if finished.status.success() {
+    if status.success() {
         return Ok(());
     }
-    let (line, status) = (describe(command), finished.status);
-    Err(Error::Failed(format!(
-        "cannot {purpose}: {line} ended with {status}\n{printed}"
-    )))
+    let message = format!(
+        "cannot {purpose}: {} ended with {status}\n{printed}",
+        describe(command)
+    );
+    Err(Error::Failed(message.trim_end().to_string()))
 }
 
 fn describe(command: &Command) -> String {

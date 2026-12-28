@@ -1,5 +1,6 @@
 //! What the `cogs` program is made of, one module for each idea.
 
+pub mod build;
 pub mod cache;
 pub mod captured;
 pub mod command_line;

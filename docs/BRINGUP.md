@@ -20,6 +20,10 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - In a Visual Studio prompt for x64 (`src/compiler.rs`): `VSCMD_ARG_TGT_ARCH` is assumed to be `x64`, and that prompt's own variables to be enough.
 - Reading a script's variables (`src/captured.rs`): `cmd /u` is assumed to print what `set` and `echo` say as UTF-16, and the quotes in the command line to survive a folder with spaces in its name.
 - Installing Emscripten (`src/emscripten.rs`): the SDK's installer is assumed to run with the cache's Python, `emsdk_env.bat` to put the SDK's folders in front of `PATH`, and both to work with a home folder whose name has spaces or accents. `emcc.py --version` is assumed to print the same line as on Linux.
+- Building a game (`src/build.rs`): CMake is assumed to take the paths it is given with `/` for `\`, and `cl` to be found on the `PATH` that Visual Studio's script gives. No native build has been made.
+- A new version of Visual Studio's compiler (`src/build.rs`): it is assumed to change `VCToolsInstallDir`, which starts the build folder afresh. In a Visual Studio prompt that variable is not looked at.
+- A missing compiler (`tests/build.rs`): the test hides Visual Studio by changing `ProgramFiles(x86)`, which `cogs` is assumed to get as it was set.
+- `cogs build` and `cogs test` with a stand-in CMake (`tests/build.rs`) are not tested on Windows: a script cannot be a `cmake.exe`.
 - `cogs fetch --target web` with stand-in tools (`tests/fetch.rs`) is not tested on Windows: the stand-in Python is a script, which cannot be a `python.exe`.
 - The progress line in the old console: `\r` is assumed to go back to the start of the line.
 
@@ -30,6 +34,7 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - Certificates (`src/download.rs`): the same as on Windows, with the keychain's check.
 - The tools' programs (`src/tools.rs`) are assumed to be in the folders `cli.json` names, Python as `python3`, and `npm ci` to work with the cache's Node.
 - Finding the compiler (`src/compiler.rs`): `xcrun --find clang` is assumed to fail when the command line tools are missing. It may also make macOS offer to install them.
+- Building a game (`src/build.rs`): no native build has been made. `tests/build.rs` hides the compiler with an empty `PATH` and is assumed to see it reported as missing.
 - Building with clang (`src/compiler.rs`) is assumed to need nothing in the environment.
 - Installing Emscripten (`src/emscripten.rs`): the SDK's installer downloads with the system's `curl`, which is assumed to be there and to use the proxy and certificate variables. `emsdk_env.sh` is assumed to work in the system's bash 3.2.
 - Programs that were downloaded and unpacked are assumed to start with no question from Gatekeeper, since `cogs` does not mark them as downloaded.

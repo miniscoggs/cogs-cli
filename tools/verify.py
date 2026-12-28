@@ -2,9 +2,10 @@
 """Check formatting, lint and run the tests.
 
     python tools/verify.py          what must pass before every commit
-    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools
+    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools and
+                                    builds a game
 
-The end-to-end run needs an engine: a checkout beside this repository, or the one that
+The end-to-end run needs git and an engine: a checkout beside this repository, or the one that
 COGS_E2E_ENGINE_DIR names.
 
 Exits non-zero on the first failure. Needs a C compiler and Rust: rust-toolchain.toml names the
@@ -36,7 +37,7 @@ BROKEN_EMSCRIPTEN = {
 def main():
     parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
     parser.add_argument("--e2e", action="store_true",
-                        help="also the slow end-to-end run, which downloads real tools")
+                        help="also the slow end-to-end run, which builds a game with real tools")
     steps = STEPS + ((END_TO_END,) if parser.parse_args().e2e else ())
 
     # for a test that forgets to set its own
