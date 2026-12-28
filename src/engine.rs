@@ -2,6 +2,7 @@
 //! a folder somebody names in its place.
 
 use std::env;
+use std::ffi::OsString;
 use std::path::{self, Path, PathBuf};
 
 use crate::cache::Cache;
@@ -26,21 +27,46 @@ pub struct Engine {
     pub contract: Contract,
 }
 
-/// Uses the engine in `folder` as it is and writes nothing there. `pinned` is the version the game
-/// asks for; another one is only worth a warning, since somebody chose this folder.
-pub fn open_folder(folder: &Path, pinned: Version, output: Output) -> Result<Engine> {
-    // CMake runs in the game's folder, not in this one
+impl Engine {
+    /// The engine's own version, which `cli.json` states.
+    pub fn version(&self) -> Result<Version> {
+        self.contract.engine.parse().map_err(|reason: String| {
+            Error::at_key(&self.folder.join(CONTRACT_FILE), "engine", reason)
+        })
+    }
+
+    /// What to give Python to run `script`, one of the contract's commands: the script's place in
+    /// this engine, then its own arguments.
+    pub fn script_arguments(&self, script: &[String]) -> Vec<OsString> {
+        let mut arguments: Vec<_> = script.iter().map(OsString::from).collect();
+        if let Some(file) = arguments.first_mut() {
+            *file = self.folder.join(&*file).into_os_string();
+        }
+        arguments
+    }
+}
+
+/// Opens the engine in `folder` as it is and writes nothing there.
+pub fn open_folder(folder: &Path) -> Result<Engine> {
+    // programs are started in other folders than this one
     let folder =
         path::absolute(folder).map_err(|cause| Error::io(folder, "cannot be used", &cause))?;
     let contract = Contract::load(&folder)?;
-    if contract.engine != pinned.to_string() {
+    Ok(Engine { folder, contract })
+}
+
+/// The same for a game. `pinned` is the version the game
+/// asks for; another one is only worth a warning, since somebody chose this folder.
+pub fn open_folder_for(folder: &Path, pinned: Version, output: Output) -> Result<Engine> {
+    let engine = open_folder(folder)?;
+    if engine.contract.engine != pinned.to_string() {
         output.note(&format!(
             "warning: the game asks for engine {pinned}, but {} holds {}",
-            folder.display(),
-            contract.engine
+            engine.folder.display(),
+            engine.contract.engine
         ));
     }
-    Ok(Engine { folder, contract })
+    Ok(engine)
 }
 
 /// Opens the engine `version` that is ready in the cache.

@@ -24,6 +24,7 @@ const CERTIFICATES_VARIABLE: &str = "SSL_CERT_FILE";
 const PAUSES: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)]; // between tries
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const SILENCE_TIMEOUT: Duration = Duration::from_secs(60);
+const LONGEST_TEXT: u64 = 16 * 1024 * 1024; // many times what is ever read as text
 const USER_AGENT: &str = concat!("cogs/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Copy, Debug)]
@@ -75,12 +76,27 @@ pub fn download(
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder).map_err(|cause| Error::io(folder, "cannot be made", &cause))?;
     }
-    try_three_times(what, url, file, output)
+    try_three_times(url, output, &|| save_once(what, url, file, output))
         .and_then(|actual| check(expected, &actual))
         .map_err(|failure| {
             let _ = fs::remove_file(file); // may never have been made
             Error::Failed(explain(what, url, &failure))
         })
+}
+
+/// Gives the text at `url`, an address like those `download` takes, trying three times when the
+/// problem may pass. Fails with the reason.
+pub fn read_text(url: &str, output: Output) -> std::result::Result<String, String> {
+    try_three_times(url, output, &|| {
+        let mut text = String::new();
+        let (_, contents) = open(url)?;
+        contents
+            .take(LONGEST_TEXT)
+            .read_to_string(&mut text)
+            .map_err(|cause| Failure::new(FailureKind::Passing, cause.to_string()))?;
+        Ok(text)
+    })
+    .map_err(|failure| failure.reason)
 }
 
 /// Says whether something answers at `url`, without downloading it. Fails with the reason.
@@ -115,15 +131,13 @@ fn check(expected: Expected, actual: &str) -> std::result::Result<(), Failure> {
     }
 }
 
-/// Gives the SHA-256 of what was written to `file`.
 fn try_three_times(
-    what: &str,
     url: &str,
-    file: &Path,
     output: Output,
+    try_once: &dyn Fn() -> std::result::Result<String, Failure>,
 ) -> std::result::Result<String, Failure> {
     for pause in PAUSES {
-        match try_once(what, url, file, output) {
+        match try_once() {
             Err(failure) if failure.kind != FailureKind::Lasting => {
                 output.note(&format!("{url}: {}. Trying again", failure.reason));
                 thread::sleep(pause);
@@ -131,31 +145,32 @@ fn try_three_times(
             finished => return finished,
         }
     }
-    try_once(what, url, file, output)
+    try_once()
 }
 
-fn try_once(
+/// Gives the SHA-256 of what was written to `file`.
+fn save_once(
     what: &str,
     url: &str,
     file: &Path,
     output: Output,
 ) -> std::result::Result<String, Failure> {
-    let (total, mut contents): (_, Box<dyn Read>) = match url.strip_prefix("file://") {
-        Some(path) => {
-            let source = open_local(path)
-                .map_err(|cause| Failure::new(FailureKind::Lasting, cause.to_string()))?;
-            (
-                source.metadata().ok().map(|data| data.len()),
-                Box::new(source),
-            )
-        }
-        None => {
-            let body = request(url)?;
-            (body.content_length(), Box::new(body.into_reader()))
-        }
-    };
+    let (total, mut contents) = open(url)?;
     let mut progress = Progress::start(what, total, output);
     save(&mut contents, file, &mut progress)
+}
+
+/// Gives how many bytes there are at `url`, if that is known, and the bytes.
+fn open(url: &str) -> std::result::Result<(Option<u64>, Box<dyn Read>), Failure> {
+    if let Some(path) = url.strip_prefix("file://") {
+        let source = open_local(path)
+            .map_err(|cause| Failure::new(FailureKind::Lasting, cause.to_string()))?;
+        let length = source.metadata().ok().map(|data| data.len());
+        Ok((length, Box::new(source)))
+    } else {
+        let body = request(url)?;
+        Ok((body.content_length(), Box::new(body.into_reader())))
+    }
 }
 
 fn open_local(path: &str) -> io::Result<File> {

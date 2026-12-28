@@ -79,6 +79,15 @@ pub fn run_in_view(command: &mut Command, purpose: &str, output: Output) -> Resu
     check_ended_well(command, purpose, status, "")
 }
 
+/// Runs `command` to its end as if the user had started it: it has the keyboard, and how it ends is
+/// for the caller to judge.
+pub fn hand_over_to(command: &mut Command, purpose: &str, output: Output) -> Result<ExitStatus> {
+    output.detail(&format!("running {}", describe(command)));
+    command
+        .status()
+        .map_err(|cause| cannot_start(command, purpose, &cause))
+}
+
 fn run(command: &mut Command, purpose: &str, output: Output) -> Result<process::Output> {
     output.detail(&format!("running {}", describe(command)));
     command

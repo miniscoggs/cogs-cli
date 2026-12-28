@@ -125,10 +125,10 @@ pub struct BuildOptions {
 pub struct RunOptions {
     #[command(flatten)]
     pub build: BuildOptions,
-    /// Update the running game whenever you save a change to it
+    /// Update the running game whenever you save a change to it; not for web, and only for debug
     #[arg(long)]
     pub watch: bool,
-    /// The port of the web page a game built for web is played on
+    /// The port of 127.0.0.1 that a game built for web is played on
     #[arg(long, value_name = "N")]
     pub port: Option<u16>,
     /// Print the address of a game built for web, without opening a browser

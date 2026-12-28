@@ -2,11 +2,12 @@
 """Check formatting, lint and run the tests.
 
     python tools/verify.py          what must pass before every commit
-    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools and
-                                    builds a game
+    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools, then
+                                    makes, builds, tests and plays a game
 
-The end-to-end run needs git and an engine: a checkout beside this repository, or the one that
-COGS_E2E_ENGINE_DIR names.
+The end-to-end run needs git, an engine (a checkout beside this repository, or the one that
+COGS_E2E_ENGINE_DIR names), and Node with Playwright and its Chromium, to play the game in. It leaves
+a picture of the game in target/end_to_end.png.
 
 Exits non-zero on the first failure. Needs a C compiler and Rust: rust-toolchain.toml names the
 version, and rustup installs it when it is missing. The tests never touch the cache in your home

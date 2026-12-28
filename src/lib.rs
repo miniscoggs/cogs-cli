@@ -16,14 +16,18 @@ pub mod error;
 pub mod host;
 pub mod install;
 pub mod lock;
+pub mod new_game;
 pub mod output;
+pub mod play;
 pub mod process;
 pub mod progress;
 pub mod project;
+pub mod releases;
 pub mod target;
 pub mod tools;
 pub mod unpack;
 pub mod version;
+pub mod web_server;
 
 use std::process::ExitCode;
 
@@ -36,7 +40,7 @@ pub fn run() -> ExitCode {
     let command_line = CommandLine::parse(); // prints help and wrong usage itself, then exits
     let output = command_line.global.output();
     match commands::run(&command_line) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(exit_code) => ExitCode::from(exit_code),
         Err(error) => {
             output.error(&error);
             ExitCode::from(error.exit_code())

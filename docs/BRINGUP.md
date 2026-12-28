@@ -1,6 +1,6 @@
 # Bring-up checklist
 
-Code that was written on Linux and has not run on Windows or macOS yet. Each line is one assumption to check first there. Once a line has been checked, move it to Resolved with its result.
+Code that was written on Linux with no display and has not run on Windows or macOS yet. Each line is one assumption to check there first. Once a line has been checked, move it to Resolved with its result.
 
 ## Windows
 
@@ -25,6 +25,11 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - A missing compiler (`tests/build.rs`): the test hides Visual Studio by changing `ProgramFiles(x86)`, which `cogs` is assumed to get as it was set.
 - `cogs build` and `cogs test` with a stand-in CMake (`tests/build.rs`) are not tested on Windows: a script cannot be a `cmake.exe`.
 - `cogs fetch --target web` with stand-in tools (`tests/fetch.rs`) is not tested on Windows: the stand-in Python is a script, which cannot be a `python.exe`.
+- Making a game (`src/new_game.rs`): the engine's script is assumed to take a `--out` folder with `\`, and a title with accents or quotes to reach Python as it was typed. `tests/new.rs` runs its stand-in script only on Linux and macOS.
+- Playing a game (`src/play.rs`): the program that `dev/<name>.json` names, or `dist\<name>\<name>.exe` of an optimised build, is assumed to start from the game's folder, with its DLLs beside it. An exit code above 255, as after a crash, becomes 1.
+- `cogs run --watch` (`src/play.rs`): the engine's `dev.py` is assumed to run in the environment `cogs` built in, and to stop the game and its watcher itself on Ctrl+C, which ends `cogs` at the same time.
+- Opening the browser (`src/play.rs`): `rundll32 url.dll,FileProtocolHandler` is assumed to open an address that has `%20` and `?args=` in it in the default browser.
+- Serving a page (`src/web_server.rs`): binding a port that another program listens on is assumed to fail, and Ctrl+C to free the port. `tests/run.rs` serves a page only on Linux and macOS.
 - The progress line in the old console: `\r` is assumed to go back to the start of the line.
 
 ## macOS
@@ -36,8 +41,15 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - Finding the compiler (`src/compiler.rs`): `xcrun --find clang` is assumed to fail when the command line tools are missing. It may also make macOS offer to install them.
 - Building a game (`src/build.rs`): no native build has been made. `tests/build.rs` hides the compiler with an empty `PATH` and is assumed to see it reported as missing.
 - Building with clang (`src/compiler.rs`) is assumed to need nothing in the environment.
+- Playing a game (`src/play.rs`): the program that `dev/<name>.json` names, or `dist/<name>/<name>` of an optimised build, is assumed to start from the game's folder and its window to come to the front.
+- `cogs run --watch` (`src/play.rs`): the same as on Windows.
+- Opening the browser (`src/play.rs`): `open` is assumed to open the page's address in the default browser.
 - Installing Emscripten (`src/emscripten.rs`): the SDK's installer downloads with the system's `curl`, which is assumed to be there and to use the proxy and certificate variables. `emsdk_env.sh` is assumed to work in the system's bash 3.2.
 - Programs that were downloaded and unpacked are assumed to start with no question from Gatekeeper, since `cogs` does not mark them as downloaded.
+
+## Linux
+
+- Opening the browser (`src/play.rs`): `xdg-open` has only been tried as a stand-in, as there was no display.
 
 ## CI
 

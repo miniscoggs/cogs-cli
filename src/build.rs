@@ -30,6 +30,8 @@ pub struct Build {
     pub engine: Engine,
     pub host: Host,
     pub environment: Environment,
+    pub target: Target,
+    pub profile: Profile,
     /// The CMake preset, eg `web-debug`.
     pub preset: String,
 }
@@ -58,6 +60,8 @@ impl Build {
             project,
             engine,
             environment,
+            target,
+            profile,
             preset,
         })
     }
@@ -161,7 +165,8 @@ impl Build {
         Ok(lines.join("\n") + "\n")
     }
 
-    fn command(&self, program: Program) -> Result<Command> {
+    /// A command that runs `program` in the game's folder and the build's environment.
+    pub fn command(&self, program: Program) -> Result<Command> {
         let mut command = self.environment.command(&self.tools().program(program)?);
         command.current_dir(&self.project.folder); // where the presets are
         Ok(command)

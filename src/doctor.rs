@@ -108,7 +108,7 @@ impl Report<'_> {
     fn examine_engine(&mut self, pinned: Version, named: Option<&Path>) -> Option<Engine> {
         let entry = self.cache.engine(pinned);
         let opened = match named {
-            Some(folder) => engine::open_folder(folder, pinned, self.output),
+            Some(folder) => engine::open_folder_for(folder, pinned, self.output),
             None if entry.is_ready() => engine::open_ready(self.cache, pinned),
             None => {
                 self.examine_missing(&entry, &engine::url(pinned));

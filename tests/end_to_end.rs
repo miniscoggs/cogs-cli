@@ -6,8 +6,10 @@ mod common;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
+use std::net::TcpStream;
 use std::path::{self, Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 
 use cogs_cli::cache::Cache;
 use cogs_cli::contract::Contract;
@@ -115,31 +117,40 @@ fn run(command: &mut Command) -> String {
 #[ignore = "downloads the tools and builds the engine"]
 fn a_new_game_is_built_and_tested_from_an_empty_cache() {
     let folder = empty_folder("end_to_end");
-    let (home, game) = (folder.join("cogs-home"), folder.join("game"));
+    let (home, game) = (folder.join("cogs-home"), folder.join("my_game"));
     let engine = engine_folder();
     let contract = Contract::load(&engine).unwrap();
     let (version, next) = (contract.engine.as_str(), "99.0.0");
     let url = publish_engine(&folder.join("remote"), version, next);
 
-    let mut python = Command::new(if cfg!(windows) { "python" } else { "python3" });
-    python.arg(engine.join("tools/make_game_repo.py"));
-    python.args(["--new", "--name", "my_game", "--out"]);
-    run(python.arg(&game).env("PYTHONDONTWRITEBYTECODE", "1"));
+    let releases = folder.join("remote/releases.json");
+    fs::write(&releases, format!("[{{\"tag_name\": \"v{version}\"}}]")).unwrap();
 
-    let cogs = |command: &str| {
+    let start_cogs = |arguments: &[&str], place: &Path| {
         let mut cogs = Command::new(env!("CARGO_BIN_EXE_cogs"));
-        cogs.args([command, "--target", "web"]).current_dir(&game);
+        cogs.args(arguments).current_dir(place);
         cogs.env("COGS_HOME", &home).env("COGS_ENGINE_URL", &url);
-        let printed = run(cogs.env_remove("COGS_ENGINE_DIR"));
+        let releases = format!("file://{}", releases.display());
+        cogs.env("COGS_ENGINE_RELEASES_URL", releases);
+        cogs.env_remove("COGS_ENGINE_DIR");
+        cogs
+    };
+    let cogs = |command: &str| {
+        let printed = run(&mut start_cogs(&[command, "--target", "web"], &game));
         println!("{printed}");
         printed
     };
     let cache = Cache::new(home.clone());
+    println!("{}", run(&mut start_cogs(&["new", "my_game"], &folder)));
     cogs("build");
     assert!(game.join("build/web-debug/my_game.html").is_file());
     check_build_used_only(&cache, version, &game);
     let printed = cogs("test");
     assert!(printed.contains("100% tests passed"), "{printed}");
+    let run_options = ["run", "--target", "web", "--no-open"];
+    let game_arguments = ["--", "--frames", "120", "--exit"];
+    let run_command = [&run_options[..], &game_arguments].concat();
+    the_page_draws_the_game(start_cogs(&run_command, &game));
     the_fetched_emscripten_compiles(&cache, &contract, &folder);
 
     let project_file = game.join("engine.toml");
@@ -147,6 +158,43 @@ fn a_new_game_is_built_and_tested_from_an_empty_cache() {
     fs::write(&project_file, text.replace(version, next)).unwrap();
     cogs("build");
     check_build_used_only(&cache, next, &game);
+}
+
+/// A `cogs run` that is stopped at the end of the test, also when that fails.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Runs `cogs_run`, plays the page it serves in a headless browser, which leaves a picture of the
+/// game in `target/end_to_end.png`, and stops it as a person would.
+fn the_page_draws_the_game(mut cogs_run: Command) {
+    let mut running = Running(cogs_run.stdout(Stdio::piped()).spawn().unwrap());
+    let address = BufReader::new(running.0.stdout.take().unwrap())
+        .lines()
+        .map_while(Result::ok)
+        .find(|line| line.starts_with("http://127.0.0.1:"))
+        .expect("the address of the page is printed");
+
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let picture = repository.join("target/end_to_end.png");
+    let _ = fs::remove_file(&picture); // of an earlier run
+    let mut browser = Command::new("node");
+    browser.arg(repository.join("tests/browser/play_page.js"));
+    println!("{}", run(browser.arg(&address).arg(&picture)));
+    println!("a picture of the game is in {}", picture.display());
+
+    if cfg!(unix) {
+        let process = running.0.id().to_string();
+        run(Command::new("kill").args(["-INT", &process])); // what Ctrl+C sends
+        running.0.wait().unwrap();
+        let host = address["http://".len()..].split('/').next().unwrap();
+        assert!(TcpStream::connect(host).is_err(), "{host} still answers");
+    }
 }
 
 /// Compiles and runs a small program in the environment that games are built in.
