@@ -8,6 +8,7 @@ use std::thread;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use sha2::{Digest, Sha256};
 use tar::{EntryType, Header};
 
 pub struct Server {
@@ -115,4 +116,9 @@ pub fn zip(items: &[Item]) -> Vec<u8> {
         }
     }
     archive.finish().unwrap().into_inner()
+}
+
+pub fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }

@@ -13,6 +13,8 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - Putting an entry in place (`src/cache.rs`, `put_in_place`): renaming a folder is assumed to work straight after unpacking it. A virus scanner that still has one of its files open would make it fail.
 - `file://` addresses are assumed to work as `file:///C:/folder` and as `file://C:\folder`. `tests/install.rs` checks the second.
 - Building `aws-lc-rs`, the cryptography, is assumed to need only Visual Studio's C++ tools.
+- The engine's packages (`src/engine.rs`): Node's `npm.cmd` is assumed to start as any program does, with the cache's Node first on `PATH`, and `npm ci` to stay within the length of path Windows allows. `tests/fetch.rs` starts a stand-in `npm.cmd`.
+- The tools' programs (`src/tools.rs`): `cmake.exe`, `ctest.exe`, `ninja.exe`, `node.exe`, `npm.cmd` and `python.exe` are assumed to be in the folders `cli.json` names.
 - The progress line in the old console: `\r` is assumed to go back to the start of the line.
 
 ## macOS
@@ -20,6 +22,7 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - The gate: it has never run on macOS. CI's `macos-latest` job is its first run, on Apple silicon only.
 - `cogs --version` on an Intel Mac is assumed to say `macos-x64`. No CI job runs on one.
 - Certificates (`src/download.rs`): the same as on Windows, with the keychain's check.
+- The tools' programs (`src/tools.rs`) are assumed to be in the folders `cli.json` names, Python as `python3`, and `npm ci` to work with the cache's Node.
 - Programs that were downloaded and unpacked are assumed to start with no question from Gatekeeper, since `cogs` does not mark them as downloaded.
 
 ## CI

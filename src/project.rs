@@ -28,19 +28,26 @@ pub struct Project {
 impl Project {
     /// The game that `start` is in: the nearest folder with an `engine.toml`, from `start` upwards.
     pub fn find(start: &Path) -> Result<Project> {
+        Project::find_if_any(start)?.ok_or_else(|| {
+            Error::Failed(format!(
+                "{} is not inside a game: there is no {PROJECT_FILE} in it or in any folder above \
+                 it. Go to a game's folder first, or make a game with `cogs new`",
+                start.display()
+            ))
+        })
+    }
+
+    /// The same, or `None` when `start` is not in a game.
+    pub fn find_if_any(start: &Path) -> Result<Option<Project>> {
         for folder in start.ancestors() {
             let file = folder.join(PROJECT_FILE);
             if file.is_file() {
                 let text = fs::read_to_string(&file)
                     .map_err(|cause| Error::io(&file, "cannot be read", &cause))?;
-                return Project::parse(folder, &text);
+                return Project::parse(folder, &text).map(Some);
             }
         }
-        Err(Error::Failed(format!(
-            "{} is not inside a game: there is no {PROJECT_FILE} in it or in any folder above it. \
-             Go to a game's folder first, or make a game with `cogs new`",
-            start.display()
-        )))
+        Ok(None)
     }
 
     /// Reads `text`, the `engine.toml` in `folder`.

@@ -83,6 +83,16 @@ pub fn download(
         })
 }
 
+/// Says whether something answers at `url`, without downloading it. Fails with the reason.
+pub fn check_address(url: &str) -> std::result::Result<(), String> {
+    match url.strip_prefix("file://") {
+        Some(path) => open_local(path)
+            .map(|_| ())
+            .map_err(|cause| cause.to_string()),
+        None => request(url).map(|_| ()).map_err(|failure| failure.reason),
+    }
+}
+
 fn explain(what: &str, url: &str, failure: &Failure) -> String {
     let reason = &failure.reason;
     if failure.kind == FailureKind::Unreachable {

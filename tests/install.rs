@@ -20,8 +20,7 @@ use cogs_cli::install::{Installed, Source, install};
 use cogs_cli::output::Output;
 use cogs_cli::version::Version;
 use common::empty_folder;
-use server::{Item, Server, answer_of_length, ok, status, tar_gz, zip};
-use sha2::{Digest, Sha256};
+use server::{Item, Server, answer_of_length, ok, sha256, status, tar_gz, zip};
 
 const CACHE_VARIABLE: &str = "COGS_TEST_CACHE";
 const URL_VARIABLE: &str = "COGS_TEST_URL";
@@ -33,11 +32,6 @@ fn good_items() -> Vec<Item<'static>> {
         Item::Program("tool-1.0/bin/tool", "run me"),
         Item::File("tool-1.0/share/notes.txt", "read me"),
     ]
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn tool(cache: &Cache) -> Entry {

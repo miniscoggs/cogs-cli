@@ -2,7 +2,12 @@
 
 `cogs` is the command-line tool for games made with [Cogs](https://github.com/miniscoggs/cogs-engine). It makes a new game, downloads the engine version that game asks for and the tools that build it, then builds, tests and runs the game. All your games share one copy of each download, kept in `.cogs` in your home folder, or in the folder `COGS_HOME` names. The one thing you install yourself is your system's own compiler: Visual Studio's C++ tools on Windows, or the Xcode command line tools on macOS.
 
-It is not finished: `cogs --help` shows every command, but none of them does its work yet, and nothing has been released.
+It is not finished, and nothing has been released. `cogs --help` shows every command, but only two do their work so far:
+
+- `cogs fetch` downloads the engine a game asks for and its CMake, Ninja, Node and Python. It does not fetch Emscripten yet.
+- `cogs doctor` says what this computer has and what would stop a build. It does not look for the system's compiler yet.
+
+To use an engine you have checked out, name its folder with `--engine-dir` or in `COGS_ENGINE_DIR`; `cogs` never writes to it. `COGS_ENGINE_URL` changes where engines are downloaded from: an address with `{version}` where the version goes.
 
 ## Working on it
 

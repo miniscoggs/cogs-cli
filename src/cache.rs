@@ -63,6 +63,28 @@ impl Cache {
         self.root.join("tools")
     }
 
+    /// The engine versions that are ready, oldest first.
+    pub fn ready_engines(&self) -> Result<Vec<Version>> {
+        let folder = self.engines();
+        let cannot_read = |cause| Error::io(&folder, "cannot be read", &cause);
+        let entries = match fs::read_dir(&folder) {
+            Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.map_err(cannot_read)?,
+        };
+        let mut versions = Vec::new();
+        for entry in entries {
+            let name = entry.map_err(cannot_read)?.file_name();
+            // an unfinished folder's name is not a version
+            if let Ok(version) = name.to_string_lossy().parse()
+                && self.engine(version).is_ready()
+            {
+                versions.push(version);
+            }
+        }
+        versions.sort();
+        Ok(versions)
+    }
+
     /// Given to CMake as `COGS_CACHE_DIR`.
     pub fn deps(&self) -> PathBuf {
         self.root.join("deps")
@@ -171,6 +193,22 @@ impl Entry {
     fn ready_mark(&self) -> PathBuf {
         self.folder.join(READY_MARK)
     }
+}
+
+/// How many bytes the files in `folder` hold. What cannot be read, or goes meanwhile, counts as
+/// nothing.
+pub fn folder_size(folder: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(data) if data.is_dir() => folder_size(&entry.path()), // never a link
+            Ok(data) => data.len(),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 fn unless_missing(path: &Path, removal: io::Result<()>) -> Result<()> {

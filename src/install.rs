@@ -26,6 +26,17 @@ pub enum Installed {
     Fetched,
 }
 
+impl Installed {
+    /// The line that tells a person how it went, eg "cmake 4.5.2: fetched".
+    pub fn describe(self, entry: &Entry) -> String {
+        let how = match self {
+            Installed::AlreadyThere => "already there",
+            Installed::Fetched => "fetched",
+        };
+        format!("{}: {how}", entry.label())
+    }
+}
+
 /// Makes sure `entry` is ready, fetching it from `source` if it is not. An entry that is ready
 /// never needs the network.
 ///
