@@ -8,15 +8,24 @@ Code that was written on Linux and has not run on Windows or macOS yet. Each lin
 - Entry locks (`src/lock.rs`): `File::try_lock` is assumed to report a lock held by another process as "would block", and Windows to free the lock of a process that was killed as soon as it has ended. `tests/cache.rs` checks both.
 - The cache's default folder (`src/cache.rs`): `std::env::home_dir()` is assumed to give `%USERPROFILE%`, so the cache is `%USERPROFILE%\.cogs`.
 - `cogs --help` and errors in the old console and in Windows Terminal: colours are assumed to show as colours, not as codes.
+- Certificates (`src/download.rs`): Windows' own check is assumed to accept the download hosts, and a certificate it does not know to be reported as rustls's `InvalidCertificate` or `General`. Only then is the file `SSL_CERT_FILE` names tried.
+- Unpacking (`src/unpack.rs`): the listed Windows archives hold no links, so refusing them is assumed to stop nothing. Paths inside the cache are assumed to stay short enough for a system without long paths.
+- Putting an entry in place (`src/cache.rs`, `put_in_place`): renaming a folder is assumed to work straight after unpacking it. A virus scanner that still has one of its files open would make it fail.
+- `file://` addresses are assumed to work as `file:///C:/folder` and as `file://C:\folder`. `tests/install.rs` checks the second.
+- Building `aws-lc-rs`, the cryptography, is assumed to need only Visual Studio's C++ tools.
+- The progress line in the old console: `\r` is assumed to go back to the start of the line.
 
 ## macOS
 
 - The gate: it has never run on macOS. CI's `macos-latest` job is its first run, on Apple silicon only.
 - `cogs --version` on an Intel Mac is assumed to say `macos-x64`. No CI job runs on one.
+- Certificates (`src/download.rs`): the same as on Windows, with the keychain's check.
+- Programs that were downloaded and unpacked are assumed to start with no question from Gatekeeper, since `cogs` does not mark them as downloaded.
 
 ## CI
 
 - `.github/workflows/ci.yml`: it has never run. `rustup toolchain install` without a name is assumed to install the version and the components in `rust-toolchain.toml` on all three runners.
+- `tests/install.rs`, `a_real_file_comes_through_the_proxy`: skipped on the runners, which have no proxy, so no test there downloads over TLS.
 
 ## Resolved
 

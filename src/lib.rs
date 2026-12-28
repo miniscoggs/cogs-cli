@@ -4,12 +4,16 @@ pub mod cache;
 pub mod command_line;
 pub mod commands;
 pub mod contract;
+pub mod download;
 pub mod error;
 pub mod host;
+pub mod install;
 pub mod lock;
 pub mod output;
+pub mod progress;
 pub mod project;
 pub mod target;
+pub mod unpack;
 pub mod version;
 
 use std::process::ExitCode;

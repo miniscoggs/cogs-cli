@@ -6,7 +6,7 @@ It is not finished: `cogs --help` shows every command, but none of them does its
 
 ## Working on it
 
-Install Rust with [rustup](https://rustup.rs), which picks up the version in `rust-toolchain.toml`, and Python 3.11 or newer. Then:
+Install Rust with [rustup](https://rustup.rs), which picks up the version in `rust-toolchain.toml`, a C compiler, which one of the dependencies needs, and Python 3.11 or newer. Then:
 
 ```
 cargo run -- --help         run it
@@ -20,9 +20,15 @@ python tools/verify.py      check formatting, lint and test; must pass before ev
 | Crate | Why |
 | --- | --- |
 | `clap` | Reads the command line and writes the help |
+| `flate2` | Decompresses `.tar.gz` archives |
+| `rustls` | The TLS that `ureq` uses, with no OpenSSL to install. Named here to choose its cryptography, `aws-lc-rs`, and to recognise a certificate problem |
 | `serde` | Turns the engine's `cli.json` into Rust types |
 | `serde_json` | Reads JSON |
+| `sha2` | Works out the SHA-256 of a download |
+| `tar` | Reads the files in a `.tar.gz` |
 | `toml` | Reads a game's `engine.toml` |
+| `ureq` | Downloads over HTTPS, through a proxy if there is one, and trusts the certificates the system trusts |
+| `zip` | Reads `.zip` archives |
 
 File locks, the home folder and everything else come from Rust's standard library.
 

@@ -4,8 +4,9 @@
     python tools/verify.py          what must pass before every commit
     python tools/verify.py --e2e    also the slow end-to-end run (there is none yet)
 
-Exits non-zero on the first failure. Needs only Rust: rust-toolchain.toml names the version, and
-rustup installs it when it is missing. The tests never touch the cache in your home folder.
+Exits non-zero on the first failure. Needs a C compiler and Rust: rust-toolchain.toml names the
+version, and rustup installs it when it is missing. The tests never touch the cache in your home
+folder.
 """
 
 import argparse

@@ -90,6 +90,7 @@ impl Cache {
             label,
             folder: kind_folder.join(&folder_name),
             unfinished: kind_folder.join(format!("{folder_name}.unfinished")),
+            download: self.downloads().join(format!("{kind}-{folder_name}")),
             lock_file: self
                 .root
                 .join("locks")
@@ -104,6 +105,7 @@ pub struct Entry {
     label: String,
     folder: PathBuf,
     unfinished: PathBuf,
+    download: PathBuf,
     lock_file: PathBuf,
 }
 
@@ -122,6 +124,11 @@ impl Entry {
         &self.unfinished
     }
 
+    /// The file to download its archive to.
+    pub fn download(&self) -> &Path {
+        &self.download
+    }
+
     /// Takes the entry's lock, waiting for another `cogs` that holds it.
     pub fn lock(&self, output: Output) -> Result<Lock> {
         Lock::take(&self.lock_file, &self.label, output)
@@ -135,6 +142,19 @@ impl Entry {
         let mark = self.ready_mark();
         File::create(&mark).map_err(|cause| Error::io(&mark, "cannot be written", &cause))?;
         Ok(())
+    }
+
+    /// Renames the unfinished folder into place. Gives `false` when a ready one turned up there
+    /// meanwhile; that one stays and the unfinished one goes.
+    pub fn put_in_place(&self) -> Result<bool> {
+        match fs::rename(&self.unfinished, &self.folder) {
+            Ok(()) => Ok(true),
+            Err(_) if self.is_ready() => {
+                unless_missing(&self.unfinished, fs::remove_dir_all(&self.unfinished))?;
+                Ok(false)
+            }
+            Err(cause) => Err(Error::io(&self.folder, "cannot be put in place", &cause)),
+        }
     }
 
     /// Removes the entry and anything unfinished; fine when there is nothing.
@@ -196,6 +216,7 @@ mod tests {
             engine.unfinished(),
             cache.engines().join("0.0.1.unfinished")
         );
+        assert_eq!(engine.download(), cache.downloads().join("engines-0.0.1"));
         assert_eq!(
             engine.lock_file,
             root.join("locks").join("engines-0.0.1.lock")
