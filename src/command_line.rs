@@ -144,6 +144,9 @@ pub enum CacheCommand {
     /// List the downloaded engines and tools
     List,
     /// Remove downloads; whatever a game still needs is downloaded again
+    ///
+    /// Say what to remove with one of the options. Do not use it while a game is being built.
+    #[command(arg_required_else_help = true)]
     Clean(CleanOptions),
 }
 
@@ -159,14 +162,14 @@ pub struct CleanOptions {
     /// The libraries that the engine is built with
     #[arg(long, group = "what")]
     pub deps: bool,
-    /// Everything
+    /// Everything but cogs itself
     #[arg(long, group = "what")]
     pub all: bool,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum SelfCommand {
-    /// Replace cogs with its newest version
+    /// Replace cogs with its newest version, if its install script put it here
     Update(UpdateOptions),
 }
 
@@ -231,7 +234,14 @@ mod tests {
             ("build --target toaster", ErrorKind::InvalidValue),
             ("build --quiet --verbose", ErrorKind::ArgumentConflict),
             ("run --debug", ErrorKind::UnknownArgument),
-            ("cache clean", ErrorKind::MissingRequiredArgument),
+            (
+                "cache clean", // explains its options
+                ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+            ),
+            (
+                "--quiet cache clean",
+                ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+            ),
             ("cache clean --all --tools", ErrorKind::ArgumentConflict),
         ] {
             assert_eq!(

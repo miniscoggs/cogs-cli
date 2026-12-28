@@ -50,6 +50,14 @@ impl Host {
         }
     }
 
+    /// The name in the archives of this tool's own releases, where one serves every Mac.
+    pub fn release_name(self) -> &'static str {
+        match self {
+            Host::MacosArm64 | Host::MacosX64 => "macos-universal",
+            other => other.name(),
+        }
+    }
+
     /// What a game is built for when nobody says.
     pub fn default_target(self) -> Target {
         match self {

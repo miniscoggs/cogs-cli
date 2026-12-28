@@ -1,7 +1,9 @@
 //! A small web server on a free port of this computer, and archives for it to serve.
 
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -20,6 +22,20 @@ impl Server {
     /// Answers each request with the bytes `answer` gives for its number, from 0. Ends with the
     /// test program.
     pub fn start(answer: impl Fn(usize) -> Vec<u8> + Send + 'static) -> Server {
+        Server::listen(move |number, _| answer(number))
+    }
+
+    /// Serves the files in `folder`. Ends with the test program.
+    #[allow(dead_code)] // each test file needs some of it
+    pub fn serving(folder: PathBuf) -> Server {
+        Server::listen(move |_, path| match fs::read(folder.join(path)) {
+            Ok(contents) => ok(&contents),
+            Err(_) => status("404 Not Found"),
+        })
+    }
+
+    /// `answer` gets each request's number and its path, without the `/` at its start.
+    fn listen(answer: impl Fn(usize, &str) -> Vec<u8> + Send + 'static) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(AtomicUsize::new(0));
@@ -28,9 +44,11 @@ impl Server {
             for connection in listener.incoming() {
                 let mut connection = connection.unwrap();
                 let mut lines = BufReader::new(&connection).lines();
+                let request = lines.next().and_then(Result::ok).unwrap_or_default();
+                let path = request.split(' ').nth(1).unwrap_or("/");
                 while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
                 let number = counter.fetch_add(1, Ordering::SeqCst);
-                let _ = connection.write_all(&answer(number)); // the client may have gone
+                let _ = connection.write_all(&answer(number, &path[1..])); // the client may have gone
             }
         });
         Server { address, requests }

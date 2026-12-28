@@ -2,13 +2,15 @@ name: CI
 
 on:
   push:
+    branches: ["**"] # a tag's release runs this itself
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -35,3 +37,9 @@ jobs:
       - name: Check formatting, lint and test
         shell: bash
         run: python tools/verify.py
+
+      - name: Lint the workflows and the install script
+        if: runner.os == 'Linux'
+        run: |
+          python tools/lint_workflows.py
+          shellcheck install.sh

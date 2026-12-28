@@ -14,6 +14,7 @@ pub mod engine;
 pub mod environment;
 pub mod error;
 pub mod host;
+pub mod housekeeping;
 pub mod install;
 pub mod lock;
 pub mod new_game;
@@ -26,6 +27,7 @@ pub mod releases;
 pub mod target;
 pub mod tools;
 pub mod unpack;
+pub mod update;
 pub mod version;
 pub mod web_server;
 

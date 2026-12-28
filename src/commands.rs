@@ -6,8 +6,8 @@ use std::path::{self, PathBuf};
 use crate::build::Build;
 use crate::cache::{Cache, Entry};
 use crate::command_line::{
-    BuildOptions, CacheCommand, CleanOptions, Command, CommandLine, FetchOptions, GlobalOptions,
-    NewOptions, RunOptions, SelfCommand, UpdateOptions,
+    BuildOptions, CacheCommand, Command, CommandLine, FetchOptions, GlobalOptions, NewOptions,
+    RunOptions, SelfCommand,
 };
 use crate::compiler;
 use crate::contract::ToolName;
@@ -15,6 +15,7 @@ use crate::doctor;
 use crate::engine::{self, Engine};
 use crate::error::{Error, Result};
 use crate::host::Host;
+use crate::housekeeping;
 use crate::install::Installed;
 use crate::new_game;
 use crate::play;
@@ -22,6 +23,7 @@ use crate::project::Project;
 use crate::releases;
 use crate::target::Target;
 use crate::tools::{self, Tools};
+use crate::update;
 use crate::version::Version;
 
 /// Does what the command line asks and gives the exit code, which only a game that was played
@@ -35,9 +37,13 @@ pub fn run(command_line: &CommandLine) -> Result<u8> {
         Command::Test(options) => test(options, global),
         Command::Run(options) => return run_game(options, global),
         Command::Doctor => examine(global),
-        Command::Cache(CacheCommand::List) => list_cache(),
-        Command::Cache(CacheCommand::Clean(options)) => clean_cache(options),
-        Command::Itself(SelfCommand::Update(options)) => update_self(options),
+        Command::Cache(CacheCommand::List) => housekeeping::list(&Cache::of_this_user()?),
+        Command::Cache(CacheCommand::Clean(options)) => {
+            housekeeping::clean(&Cache::of_this_user()?, options, global.output())
+        }
+        Command::Itself(SelfCommand::Update(options)) => {
+            update::update(&Cache::of_this_user()?, options.check, global.output())
+        }
     }?;
     Ok(0)
 }
@@ -135,18 +141,6 @@ fn examine(global: &GlobalOptions) -> Result<()> {
     )
 }
 
-fn list_cache() -> Result<()> {
-    not_built_yet("cache list")
-}
-
-fn clean_cache(_options: &CleanOptions) -> Result<()> {
-    not_built_yet("cache clean")
-}
-
-fn update_self(_options: &UpdateOptions) -> Result<()> {
-    not_built_yet("self update")
-}
-
 /// Fetches what building the current folder's game takes, and gives the build to start.
 fn prepare_build(options: &BuildOptions, global: &GlobalOptions) -> Result<Build> {
     let (project, target) = find_game(options.target)?;
@@ -237,8 +231,4 @@ fn make_ready(
         }
     }
     Ok(engine)
-}
-
-fn not_built_yet(command: &str) -> Result<()> {
-    Err(Error::Failed(format!("`cogs {command}` is not built yet")))
 }

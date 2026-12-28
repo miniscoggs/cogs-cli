@@ -1,4 +1,5 @@
-//! Finds the newest released version of something in GitHub's list of a repository's releases.
+//! Finds the newest release of the engine, in GitHub's list of its repository's releases, and of
+//! `cogs` itself, in the files of its newest release.
 
 use std::env;
 
@@ -6,6 +7,7 @@ use serde::Deserialize;
 
 use crate::download;
 use crate::error::{Error, Result};
+use crate::host::Host;
 use crate::output::Output;
 use crate::version::Version;
 
@@ -13,6 +15,20 @@ use crate::version::Version;
 const ENGINE_URL_VARIABLE: &str = "COGS_ENGINE_RELEASES_URL";
 const ENGINE_URL: &str =
     "https://api.github.com/repos/miniscoggs/cogs-engine/releases?per_page=100";
+
+/// Holds the address of the releases of `cogs`, which `install.sh` and `install.ps1` read too.
+/// Under it are `latest/download/SHA256SUMS` and `download/v<version>/<archive>`.
+const COGS_URL_VARIABLE: &str = "COGS_CLI_RELEASES_URL";
+const COGS_URL: &str = "https://github.com/miniscoggs/cogs-cli/releases";
+
+/// The archive of `cogs` for one host.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CogsArchive {
+    pub version: Version,
+    pub file_name: String,
+    pub url: String,
+    pub sha256: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct Release {
@@ -25,10 +41,7 @@ struct Release {
 
 /// The newest version of the engine.
 pub fn newest_engine(output: Output) -> Result<Version> {
-    let url = env::var(ENGINE_URL_VARIABLE)
-        .ok()
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| ENGINE_URL.to_string());
+    let url = address(ENGINE_URL_VARIABLE, ENGINE_URL);
     let list = download::read_text(&url, output);
     list.and_then(|text| newest(&text)).map_err(|reason| {
         Error::Failed(format!(
@@ -36,6 +49,49 @@ pub fn newest_engine(output: Output) -> Result<Version> {
              yourself, add `--engine` and the version"
         ))
     })
+}
+
+/// The newest `cogs` for `host`.
+pub fn newest_cogs(host: Host, output: Output) -> Result<CogsArchive> {
+    let base = address(COGS_URL_VARIABLE, COGS_URL);
+    let base = base.trim_end_matches('/');
+    let url = format!("{base}/latest/download/SHA256SUMS");
+    let sums = download::read_text(&url, output);
+    sums.and_then(|sums| find_archive(&sums, host, base))
+        .map_err(|reason| {
+            Error::Failed(format!(
+                "cannot find out which version of cogs is the newest. {url}: {reason}"
+            ))
+        })
+}
+
+/// Finds `host` in `sums`, whose lines are eg `<SHA-256>  cogs-0.1.0-linux-x64.tar.gz`.
+fn find_archive(sums: &str, host: Host, base: &str) -> std::result::Result<CogsArchive, String> {
+    let extension = if host == Host::WindowsX64 {
+        "zip"
+    } else {
+        "tar.gz"
+    };
+    let ending = format!("-{}.{extension}", host.release_name());
+    sums.lines()
+        .find_map(|line| {
+            let (sha256, file_name) = line.split_once("  ")?;
+            let version = file_name.strip_prefix("cogs-")?.strip_suffix(&ending)?;
+            Some(CogsArchive {
+                version: version.parse().ok()?,
+                file_name: file_name.to_string(),
+                url: format!("{base}/download/v{version}/{file_name}"),
+                sha256: sha256.to_string(),
+            })
+        })
+        .ok_or_else(|| format!("lists no cogs for {host}"))
+}
+
+fn address(variable: &str, default: &str) -> String {
+    env::var(variable)
+        .ok()
+        .filter(|url| !url.is_empty())
+        .unwrap_or_else(|| default.to_string())
 }
 
 /// The highest version in `list`. GitHub's own "latest" is not used, as it may be a release of
@@ -65,6 +121,35 @@ mod tests {
             {"tag_name": "v0.12.0", "draft": true}
         ]"#;
         assert_eq!(newest(list).unwrap().to_string(), "0.10.0");
+    }
+
+    #[test]
+    fn the_archive_for_a_host_is_found_by_its_name() {
+        let sums = "aa11  cogs-0.2.0-linux-x64.tar.gz\n\
+                    bb22  cogs-0.2.0-macos-universal.tar.gz\n\
+                    cc33  cogs-0.2.0-windows-x64.zip\n";
+        let base = "https://example.com/releases";
+        for (host, sha256, name) in [
+            (Host::LinuxX64, "aa11", "cogs-0.2.0-linux-x64.tar.gz"),
+            (
+                Host::MacosArm64,
+                "bb22",
+                "cogs-0.2.0-macos-universal.tar.gz",
+            ),
+            (Host::MacosX64, "bb22", "cogs-0.2.0-macos-universal.tar.gz"),
+            (Host::WindowsX64, "cc33", "cogs-0.2.0-windows-x64.zip"),
+        ] {
+            let archive = find_archive(sums, host, base).unwrap();
+            assert_eq!(archive.version.to_string(), "0.2.0");
+            assert_eq!(archive.sha256, sha256);
+            assert_eq!(archive.url, format!("{base}/download/v0.2.0/{name}"));
+        }
+        for sums in ["", "<html>", "aa11  cogs-new-linux-x64.tar.gz"] {
+            assert_eq!(
+                find_archive(sums, Host::LinuxX64, base).unwrap_err(),
+                "lists no cogs for linux-x64"
+            );
+        }
     }
 
     #[test]

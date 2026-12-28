@@ -11,6 +11,9 @@ publish = false
 name = "cogs"
 path = "src/main.rs"
 
+[profile.release]
+strip = true
+
 [lints.rust]
 unsafe_code = "forbid"
 

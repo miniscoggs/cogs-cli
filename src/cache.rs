@@ -5,7 +5,7 @@
 //! engines/<version>/       an engine's source, with its node_modules
 //! tools/<name>-<version>/  a tool that builds games
 //! deps/                    what the engine's own build downloads
-//! downloads/               archives in flight
+//! downloads/               archives in flight, and a new cogs before it replaces the old one
 //! locks/                   one file for each entry, see `lock`
 //! visual-studio.json       what Visual Studio's compiler needs in the environment
 //! ```
@@ -14,6 +14,7 @@
 //! `unfinished` folder, renamed into place and then marked, all under its lock, so an entry
 //! without the mark is what an interrupted `cogs` left behind.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -28,6 +29,9 @@ use crate::version::Version;
 pub const HOME_VARIABLE: &str = "COGS_HOME";
 const DEFAULT_FOLDER: &str = ".cogs"; // in the user's home folder
 const READY_MARK: &str = ".cogs-ready";
+const UNFINISHED: &str = ".unfinished"; // ends the name of a folder that is being unpacked
+const ENGINES: &str = "engines";
+const TOOLS: &str = "tools";
 
 #[derive(Debug)]
 pub struct Cache {
@@ -57,33 +61,66 @@ impl Cache {
     }
 
     pub fn engines(&self) -> PathBuf {
-        self.root.join("engines")
+        self.root.join(ENGINES)
     }
 
     pub fn tools(&self) -> PathBuf {
-        self.root.join("tools")
+        self.root.join(TOOLS)
     }
 
     /// The engine versions that are ready, oldest first.
     pub fn ready_engines(&self) -> Result<Vec<Version>> {
-        let folder = self.engines();
-        let cannot_read = |cause| Error::io(&folder, "cannot be read", &cause);
-        let entries = match fs::read_dir(&folder) {
-            Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            entries => entries.map_err(cannot_read)?,
-        };
-        let mut versions = Vec::new();
-        for entry in entries {
-            let name = entry.map_err(cannot_read)?.file_name();
-            // an unfinished folder's name is not a version
-            if let Ok(version) = name.to_string_lossy().parse()
-                && self.engine(version).is_ready()
-            {
-                versions.push(version);
-            }
-        }
+        let mut versions: Vec<Version> = self
+            .names_of(ENGINES)?
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            .filter(|version| self.engine(*version).is_ready())
+            .collect();
         versions.sort();
         Ok(versions)
+    }
+
+    /// Every engine, and with it anything an interrupted `cogs` left of one.
+    pub fn all_engines(&self) -> Result<Vec<Entry>> {
+        let mut names = Vec::from_iter(self.names_of(ENGINES)?);
+        names.sort_by_key(|name| name.parse::<Version>().ok());
+        Ok(names
+            .into_iter()
+            .map(|name| {
+                let label = format!("engine {name}");
+                self.entry(ENGINES, name, label)
+            })
+            .collect())
+    }
+
+    /// Every tool, and with it anything an interrupted `cogs` left of one.
+    pub fn all_tools(&self) -> Result<Vec<Entry>> {
+        Ok(self
+            .names_of(TOOLS)?
+            .into_iter()
+            .map(|name| {
+                let label = match name.rsplit_once('-') {
+                    Some((tool, version)) => format!("{tool} {version}"),
+                    None => name.clone(),
+                };
+                self.entry(TOOLS, name, label)
+            })
+            .collect())
+    }
+
+    /// The folder names of the entries that there is a folder, an unfinished folder or a download
+    /// of.
+    fn names_of(&self, kind: &str) -> Result<BTreeSet<String>> {
+        let folders = names_in(&self.root.join(kind))?;
+        let downloads = names_in(&self.downloads())?;
+        let of_folders = folders
+            .iter()
+            .filter(|(_, is_folder)| *is_folder)
+            .map(|(name, _)| name.strip_suffix(UNFINISHED).unwrap_or(name));
+        let of_downloads = downloads
+            .iter()
+            .filter_map(|(name, _)| name.strip_prefix(kind)?.strip_prefix('-'));
+        Ok(of_folders.chain(of_downloads).map(String::from).collect())
     }
 
     /// Given to CMake as `COGS_CACHE_DIR`.
@@ -95,17 +132,31 @@ impl Cache {
         self.root.join("downloads")
     }
 
+    /// Where a new version of `cogs` is made ready.
+    pub fn update(&self) -> PathBuf {
+        self.downloads().join("cogs-update")
+    }
+
+    /// Takes the lock called `name`, for what is not an entry. `purpose` is what it guards.
+    pub fn lock(&self, name: &str, purpose: &str, output: Output) -> Result<Lock> {
+        Lock::take(&self.lock_file(name), purpose, output)
+    }
+
+    fn lock_file(&self, name: &str) -> PathBuf {
+        self.root.join("locks").join(format!("{name}.lock"))
+    }
+
     pub fn visual_studio(&self) -> PathBuf {
         self.root.join("visual-studio.json")
     }
 
     pub fn engine(&self, version: Version) -> Entry {
-        self.entry("engines", version.to_string(), format!("engine {version}"))
+        self.entry(ENGINES, version.to_string(), format!("engine {version}"))
     }
 
     pub fn tool(&self, name: &str, version: &str) -> Entry {
         self.entry(
-            "tools",
+            TOOLS,
             format!("{name}-{version}"),
             format!("{name} {version}"),
         )
@@ -116,18 +167,15 @@ impl Cache {
         Entry {
             label,
             folder: kind_folder.join(&folder_name),
-            unfinished: kind_folder.join(format!("{folder_name}.unfinished")),
+            unfinished: kind_folder.join(format!("{folder_name}{UNFINISHED}")),
             download: self.downloads().join(format!("{kind}-{folder_name}")),
-            lock_file: self
-                .root
-                .join("locks")
-                .join(format!("{kind}-{folder_name}.lock")),
+            lock_file: self.lock_file(&format!("{kind}-{folder_name}")),
         }
     }
 }
 
 /// One engine or one tool in the cache. Hold its lock for everything but asking `is_ready`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Entry {
     label: String,
     folder: PathBuf,
@@ -177,22 +225,27 @@ impl Entry {
         match fs::rename(&self.unfinished, &self.folder) {
             Ok(()) => Ok(true),
             Err(_) if self.is_ready() => {
-                unless_missing(&self.unfinished, fs::remove_dir_all(&self.unfinished))?;
+                remove_folder(&self.unfinished)?;
                 Ok(false)
             }
             Err(cause) => Err(Error::io(&self.folder, "cannot be put in place", &cause)),
         }
     }
 
+    /// How many bytes there are of it, with anything unfinished.
+    pub fn size(&self) -> u64 {
+        let download = fs::metadata(&self.download).map_or(0, |data| data.len());
+        folder_size(&self.folder) + folder_size(&self.unfinished) + download
+    }
+
     /// Removes the entry and anything unfinished; fine when there is nothing.
     pub fn remove(&self) -> Result<()> {
         let mark = self.ready_mark();
         // first, so that a removal cut short does not leave an entry that counts
-        unless_missing(&mark, fs::remove_file(&mark))?;
-        for folder in [&self.folder, &self.unfinished] {
-            unless_missing(folder, fs::remove_dir_all(folder))?;
-        }
-        Ok(())
+        remove_file(&mark)?;
+        remove_folder(&self.folder)?;
+        remove_folder(&self.unfinished)?;
+        remove_file(&self.download)
     }
 
     fn ready_mark(&self) -> PathBuf {
@@ -214,6 +267,32 @@ pub fn folder_size(folder: &Path) -> u64 {
             Err(_) => 0,
         })
         .sum()
+}
+
+/// Removes a folder and all that is in it; fine when there is none.
+pub fn remove_folder(folder: &Path) -> Result<()> {
+    unless_missing(folder, fs::remove_dir_all(folder))
+}
+
+/// Removes a file; fine when there is none.
+pub fn remove_file(file: &Path) -> Result<()> {
+    unless_missing(file, fs::remove_file(file))
+}
+
+/// The names in `folder`, each with whether it is a folder too. None when there is no `folder`.
+fn names_in(folder: &Path) -> Result<Vec<(String, bool)>> {
+    let cannot_read = |cause| Error::io(folder, "cannot be read", &cause);
+    let entries = match fs::read_dir(folder) {
+        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.map_err(cannot_read)?,
+    };
+    entries
+        .map(|entry| {
+            let entry = entry.map_err(cannot_read)?;
+            let is_folder = entry.file_type().map_err(cannot_read)?.is_dir();
+            Ok((entry.file_name().to_string_lossy().into_owned(), is_folder))
+        })
+        .collect()
 }
 
 fn unless_missing(path: &Path, removal: io::Result<()>) -> Result<()> {

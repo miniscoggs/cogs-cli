@@ -2,8 +2,8 @@
 """Check formatting, lint and run the tests.
 
     python tools/verify.py          what must pass before every commit
-    python tools/verify.py --e2e    also the slow end-to-end run, which downloads real tools, then
-                                    makes, builds, tests and plays a game
+    python tools/verify.py --e2e    also lint the workflows, on Linux, and the slow end-to-end run, which
+                                    downloads real tools, then makes, builds, tests and plays a game
 
 The end-to-end run needs git, an engine (a checkout beside this repository, or the one that
 COGS_E2E_ENGINE_DIR names), and Node with Playwright and its Chromium, to play the game in. It leaves
@@ -16,6 +16,7 @@ folder.
 
 import argparse
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,7 @@ STEPS = (
     ("cargo", "clippy", "--locked", "--all-targets", "--", "--deny", "warnings"),
     ("cargo", "test", "--locked"),
 )
+LINT_WORKFLOWS = (sys.executable, "tools/lint_workflows.py")
 END_TO_END = ("cargo", "test", "--locked", "--test", "end_to_end", "--", "--ignored", "--nocapture")
 
 # an Emscripten that does not work: a build that fails has used the user's instead of the cache's
@@ -39,7 +41,11 @@ def main():
     parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
     parser.add_argument("--e2e", action="store_true",
                         help="also the slow end-to-end run, which builds a game with real tools")
-    steps = STEPS + ((END_TO_END,) if parser.parse_args().e2e else ())
+    steps = list(STEPS)
+    if parser.parse_args().e2e:
+        if platform.system() == "Linux":  # the pinned actionlint is Linux's
+            steps.append(LINT_WORKFLOWS)
+        steps.append(END_TO_END)
 
     # for a test that forgets to set its own
     environment = {**os.environ, "COGS_HOME": str(REPO_ROOT / "target" / "cogs-home")}
