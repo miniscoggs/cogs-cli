@@ -20,7 +20,9 @@ Getting started:
 The engine and the tools that build a game are downloaded the first time they are needed and
 kept in the folder .cogs in your home folder. Set COGS_HOME to keep them somewhere else.
 
-`cogs help <command>` explains one command.";
+`cogs help <command>` explains one command.
+
+Questions and problems: cogs-engine@lewis-scoging.dev";
 
 /// Make, build, test and run games made with the Cogs engine
 #[derive(Debug, Parser)]

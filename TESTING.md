@@ -117,7 +117,7 @@ On Windows and macOS it builds for that system, and stops after `cogs test` in p
 
 ## What waits for a person
 
-Build `cogs` with `cargo build --release` and use `target/release/cogs`, until there is a release to install. Until the engine has one too, set `COGS_ENGINE_DIR` to a checkout of it. A line that has been checked moves to **Resolved** in [docs/BRINGUP.md](docs/BRINGUP.md), and its row in the table above changes.
+Use the released `cogs`, or `target/release/cogs` after `cargo build --release` to test a change. Until the engine has a release, set `COGS_ENGINE_DIR` to a checkout of it. A line that has been checked moves to **Resolved** in [docs/BRINGUP.md](docs/BRINGUP.md), and its row in the table above changes.
 
 ### 1. A game window on Windows
 

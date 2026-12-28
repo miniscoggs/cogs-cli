@@ -49,9 +49,9 @@ Code that was written on Linux with no display and has not run on Windows or mac
 
 ## CI
 
-- The `end to end` jobs of `.github/workflows/ci.yml` have passed only with an empty cache. Tools that `actions/cache` restored are assumed to work still, with their links and executable bits. The pictures that the Linux job uploads have not been looked at.
+- The `end to end` jobs of `.github/workflows/ci.yml` have passed only with an empty cache. Tools that `actions/cache` restored are assumed to work still, with their links and executable bits.
 - `tests/install.rs`, `a_real_file_comes_through_the_proxy`: skipped on the runners, which have no proxy. The end-to-end jobs download over TLS there, but not through a proxy.
-- `.github/workflows/release.yml` has never run, not even by hand. Assumed: the runners' `rustup` adds the targets it is asked for; `lipo` keeps the signature that the linker gave each half of the macOS program, without which it would not start on Apple silicon; the static C runtime links on Windows; three archives arrive with the names `install.sh` and `install.ps1` look for; each with its licence notices, for which Rust's toolchain is assumed to have the same files on every system; and `gh release create` attaches them. Start it by hand before the first tag. `tools/build_release.py` has run on Linux only.
+- `.github/workflows/release.yml` has run by hand only (see Resolved). `gh release create` is assumed to attach the three archives and `SHA256SUMS`. The macOS program's half for Intel has not been started.
 - `release.yml` waits for all of `ci.yml`, the `end to end` jobs included, and those build `cogs-engine` at its `main`. So a broken engine `main`, or a macOS job that gets no machine, holds up a release of `cogs`. Nothing is published until every job has passed. Once the cause is gone, run the failed jobs again from the run's page on GitHub: they check out the engine's `main` anew.
 - GitHub's `releases/latest/download/` address is assumed to lead to the newest release of `cogs`, which holds while this repository releases nothing else.
 
@@ -72,3 +72,5 @@ By CI's jobs on `windows-latest` and `macos-latest`:
 - `vcvars64.bat` sets `INCLUDE` and `WindowsSdkDir`, and `cmd /u` gives them as UTF-16 from a script in `C:\Program Files`, so the quotes survive a space.
 - `cogs new`, `cogs build` and `cogs test` make, build and test the starter game natively in debug on both, outside a Visual Studio prompt on Windows and with nothing added to the environment on macOS. CMake takes the paths written with `/`, and the game opens and runs its smoke test under `ctest`.
 - The build folder and the engine's `node_modules` in the Windows runner's temporary folder cause no error about the length of a path.
+- `release.yml`, run by hand, builds all three archives with the names `install.sh` and `install.ps1` look for, each with its licence notices, and `SHA256SUMS` matches them. The Linux program is static, the Windows one asks for no Visual Studio runtime, and each starts on its runner, the macOS one on Apple silicon after `lipo` joined its halves.
+- The picture of the release build that the Linux job uploads shows the whole cog above `Taps: 0`.

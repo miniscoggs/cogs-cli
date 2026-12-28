@@ -6,7 +6,7 @@ It works on Windows and Linux on x64, and on macOS. The one thing you install yo
 
 ## Installing
 
-Nothing has been released yet, so for now [build it from source](#building-from-source). Once there is a release, on macOS and Linux:
+On macOS and Linux:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/miniscoggs/cogs-cli/main/install.sh | sh
@@ -108,6 +108,10 @@ python tools/verify.py --e2e    also lint the workflows, and make, build, test a
 | `zip` | Reads `.zip` archives |
 
 File locks, the home folder and everything else come from Rust's standard library.
+
+## Contact
+
+Questions and problems: cogs-engine@lewis-scoging.dev
 
 ## Licence
 
