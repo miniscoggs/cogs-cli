@@ -1,0 +1,32 @@
+//! What the `cogs` program is made of, one module for each idea.
+
+pub mod cache;
+pub mod command_line;
+pub mod commands;
+pub mod contract;
+pub mod error;
+pub mod host;
+pub mod lock;
+pub mod output;
+pub mod project;
+pub mod target;
+pub mod version;
+
+use std::process::ExitCode;
+
+use clap::Parser;
+
+use command_line::CommandLine;
+
+/// Reads the command line, does what it asks and says how that went.
+pub fn run() -> ExitCode {
+    let command_line = CommandLine::parse(); // prints help and wrong usage itself, then exits
+    let output = command_line.global.output();
+    match commands::run(&command_line) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            output.error(&error);
+            ExitCode::from(error.exit_code())
+        }
+    }
+}

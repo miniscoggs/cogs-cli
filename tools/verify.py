@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Check formatting, lint and run the tests.
+
+    python tools/verify.py          what must pass before every commit
+    python tools/verify.py --e2e    also the slow end-to-end run (there is none yet)
+
+Exits non-zero on the first failure. Needs only Rust: rust-toolchain.toml names the version, and
+rustup installs it when it is missing. The tests never touch the cache in your home folder.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+STEPS = (
+    ("cargo", "fmt", "--check"),
+    ("cargo", "clippy", "--locked", "--all-targets", "--", "--deny", "warnings"),
+    ("cargo", "test", "--locked"),
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Check formatting, lint and run the tests.")
+    parser.add_argument("--e2e", action="store_true",
+                        help="also the slow end-to-end run (there is none yet)")
+    parser.parse_args()
+
+    # for a test that forgets to set its own
+    environment = {**os.environ, "COGS_HOME": str(REPO_ROOT / "target" / "cogs-home")}
+    for step in STEPS:
+        print(f"== {' '.join(step)}", flush=True)
+        try:
+            exit_code = subprocess.run(step, cwd=REPO_ROOT, env=environment).returncode
+        except FileNotFoundError:
+            print("verify: cargo is not installed, get it from https://rustup.rs", file=sys.stderr)
+            return 1
+        if exit_code != 0:
+            print(f"verify: {' '.join(step)} failed", file=sys.stderr)
+            return 1
+    print("verify: all passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

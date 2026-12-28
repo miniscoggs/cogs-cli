@@ -1,0 +1,15 @@
+# Build output, and the caches that tests make
+/target/
+
+# Python
+__pycache__/
+
+# Editor and IDE files
+.vs/
+.idea/
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
