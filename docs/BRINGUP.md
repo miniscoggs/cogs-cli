@@ -51,7 +51,7 @@ Code that was written on Linux with no display and has not run on Windows or mac
 
 - The `end to end` jobs of `.github/workflows/ci.yml` have passed only with an empty cache. Tools that `actions/cache` restored are assumed to work still, with their links and executable bits.
 - `tests/install.rs`, `a_real_file_comes_through_the_proxy`: skipped on the runners, which have no proxy. The end-to-end jobs download over TLS there, but not through a proxy.
-- `.github/workflows/release.yml` has run only by hand, without publishing (see Resolved). `gh release create` is assumed to attach the three archives and `SHA256SUMS`, and to make the tag on the commit that was built. The macOS program's half for Intel has not been started.
+- `.github/workflows/release.yml` has made a release only when started by hand (see Resolved), not from a pushed tag. The macOS program's half for Intel has not been started.
 - `release.yml` waits for all of `ci.yml`, the `end to end` jobs included, and those build `cogs-engine` at its `main`. So a broken engine `main`, or a macOS job that gets no machine, holds up a release of `cogs`. Nothing is published until every job has passed. Once the cause is gone, run the failed jobs again from the run's page on GitHub: they check out the engine's `main` anew.
 - GitHub's `releases/latest/download/` address is assumed to lead to the newest release of `cogs`, which holds while this repository releases nothing else.
 
@@ -74,3 +74,4 @@ By CI's jobs on `windows-latest` and `macos-latest`:
 - The build folder and the engine's `node_modules` in the Windows runner's temporary folder cause no error about the length of a path.
 - `release.yml`, run by hand, builds all three archives with the names `install.sh` and `install.ps1` look for, each with its licence notices, and `SHA256SUMS` matches them. The Linux program is static, the Windows one asks for no Visual Studio runtime, and each starts on its runner, the macOS one on Apple silicon after `lipo` joined its halves.
 - The picture of the release build that the Linux job uploads shows the whole cog above `Taps: 0`.
+- `release.yml`, started by hand with **Publish the release** ticked, made version 0.1.0: the tag on the commit it built, the three archives and `SHA256SUMS`. On Linux `install.sh` installs it from GitHub, and `cogs self update --check` finds it as the newest.
