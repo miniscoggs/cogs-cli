@@ -20,6 +20,8 @@ irm https://raw.githubusercontent.com/miniscoggs/cogs-cli/main/install.ps1 | iex
 
 Each downloads the newest release, checks its SHA-256 and puts `cogs` in `.cogs/bin` in your home folder. The first prints the line that adds that folder to your `PATH`; the second adds it for you, unless `COGS_NO_PATH_CHANGE` is set. To remove `cogs` and everything it downloaded, delete `.cogs` and take the folder off your `PATH`.
 
+New to Cogs? [Getting started](https://github.com/miniscoggs/cogs-engine/blob/main/docs/GETTING-STARTED.md) makes a game and changes it, step by step.
+
 ## Commands
 
 `cogs help <command>` explains each one with all its options. All but `new`, `doctor`, `cache` and `self` work from any folder inside a game.
